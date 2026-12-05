@@ -14,6 +14,7 @@ import {
   GATEWAY_GEOMETRY_KEYFRAME_INDICES,
 } from './data/cinematicAssets.js';
 import { chapterCelestialSources, getChapterCelestialAsset } from './data/chapterRailCelestialData.js';
+import { caseStudyMoonAsset } from './data/caseStudyArt.js';
 import { loreAvatarSources, getLoreAvatarState } from './data/loreAvatarData.js';
 import { profile } from './data/portfolioData.js';
 import { spatialChapters, spatialThemes } from './data/spatialPortfolioData.js';
@@ -408,6 +409,7 @@ export default function App() {
       preloadImageUrls([
         getChapterCelestialAsset(nextTheme),
         getLoreAvatarState(nextTheme, spatialChapters[activeIndex]?.id).src,
+        ...(sceneIndex === 2 ? [resolveAsset(caseStudyMoonAsset(nextTheme))] : []),
       ], 2),
       // Decode the incoming tracer paths before their contour starts revealing.
       loadCinematicGeometryField(getCinematicGeometryAsset(nextTheme, sceneIndex, gatewayFrameIndex)).catch(() => null),

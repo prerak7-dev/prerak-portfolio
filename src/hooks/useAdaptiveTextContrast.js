@@ -9,7 +9,7 @@ const IMAGES = {
   intro: '.gateway-sequence-preloads img', cores: '.cores-plate img', projects: '.systems-plate img',
   professional: '.chronology-plate img', education: '.chronology-plate img', personal: '.field-plate img', contact: '.surface-plate img',
 };
-const EXCLUDED = '.text-brush-layer, .text-contour-ghosts, .cinematic-environment, .spatial-world, svg';
+const EXCLUDED = '.text-brush-layer, .text-contour-ghosts, .cinematic-environment, .spatial-world, [data-case-engraving], svg';
 const rgb = color => `rgb(${color.join(' ')})`;
 const registeredWashes = new Set();
 const washProperty = index => {

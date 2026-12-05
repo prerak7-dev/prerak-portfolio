@@ -30,15 +30,16 @@ import { getPaintedBackdropClip, getPaintedSubjects, MAX_PAINTED_SUBJECTS } from
 import { PAINTED_SUBJECT_GLSL } from '../utils/paintedSubjectShader.js';
 import { discoveryContext, MAX_DISCOVERIES } from '../utils/scenicDiscoveries.js';
 import { scenicDiscoveryField } from '../state/scenicDiscoveryStore.js';
-import { SEASONS, getSeason } from '../data/themeAppearance.js';
-import { TEXT_MATERIALS } from '../data/textMaterials.js';
+import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, wallpaperReveal } from '../utils/wallpaperMotion.js';
+import { setCachedStyleProperty } from '../utils/motionPerformance.js';
+import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js';
+import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
+import { isLightAppearance } from '../data/themeAppearance.js';
+import { caseStudyLens } from '../state/caseStudyLens.js';
+import { WALLPAPER_LAYERS_GLSL } from '../utils/wallpaperLayerShader.js';
+import { preloadImageUrl } from '../utils/preloadAssets.js';
 import { createTracerAnimation } from '../utils/tracerAnimation.js';
 import { createPaintedMotionClock, paintedMotionSample } from '../utils/paintedMotionClock.js';
-
-const DISCOVERY_INKS = Object.fromEntries(SEASONS.map(season => [season, {
-  dark: new THREE.Color(TEXT_MATERIALS[`${season}-light`].accent),
-  pale: new THREE.Color(TEXT_MATERIALS[season].accent),
-}]));
 
 const MAX_PIXEL_RATIO = 2;
 const MAX_RENDER_PIXELS = 2560 * 1440;
@@ -117,6 +118,18 @@ const FRAGMENT_SHADER = `
   uniform vec4 uOutgoingSeal;
   uniform vec4 uIncomingSeal;
   uniform vec2 uSealAngles;
+  uniform vec2 uWallpaperOffset;
+  uniform sampler2D uOutgoingBacking, uOutgoingMatte, uIncomingBacking, uIncomingMatte;
+  uniform sampler2D uOutgoingSceneMatte, uIncomingSceneMatte;
+  uniform sampler2D uOutgoingSky, uIncomingSky;
+  uniform float uOutgoingLayers, uIncomingLayers;
+  uniform float uOutgoingTerrain, uIncomingTerrain;
+  uniform float uOutgoingPaperDelta, uIncomingPaperDelta;
+  uniform vec4 uOutgoingWallpaperMoon, uIncomingWallpaperMoon;
+  uniform vec4 uOutgoingCaseOrigin, uIncomingCaseOrigin;
+  uniform vec4 uOutgoingCaseDestination, uIncomingCaseDestination;
+  uniform float uOutgoingCaseLight, uIncomingCaseLight;
+  uniform float uOutgoingCaseFocus, uIncomingCaseFocus;
   varying vec2 vUv;
 
   ${CONTOUR_NOISE_GLSL}
@@ -176,9 +189,8 @@ const FRAGMENT_SHADER = `
       -sine * offset.x + cosine * offset.y) * bounds.zw;
   }
 
-  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, out float actorCoverage) {
-    vec4 original = animatePainting(painting, local, incoming, actorCoverage);
-    if (uActorIdle > .5 && actorCoverage < .00001) return vec4(0.);
+  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, out float actorCoverage) {
+    vec4 original = animatePainting(painting, local, incoming, registeredSky, settledOrbit, actorCoverage);
     if (bounds.z <= 0.0) return original;
     vec2 offset = (local - bounds.xy) / bounds.zw;
     if (max(abs(offset.x), abs(offset.y)) > ${GATE_SEAL_ART_EXTENT}) return original;
@@ -200,6 +212,8 @@ const FRAGMENT_SHADER = `
     return mix(backing, carving, coverage);
   }
 
+  ${WALLPAPER_LAYERS_GLSL}
+
   void main() {
     vec2 viewportPixel = vec2(vUv.x * uViewport.x, (1.0 - vUv.y) * uViewport.y);
     vec2 local = (viewportPixel - uProjection.xy) / uProjection.zw;
@@ -220,16 +234,21 @@ const FRAGMENT_SHADER = `
       1.0 - clamp(incomingLocal.y, 0.0, 1.0)
     );
     float outgoingActorCoverage, incomingActorCoverage;
-    vec4 sceneColor = paintedScene(uScene, vec2(sampleUv.x, 1.0 - sampleUv.y), uOutgoingSeal, uSealAngles.x, 0., outgoingActorCoverage);
-    // At rest only repaint the moving subjects. Everything else stays on the
-    // decoded native plate; the expensive contour field is not sampled here.
+    vec2 outgoingPoint = vec2(sampleUv.x, 1.0 - sampleUv.y);
+    vec4 sceneColor = composeWallpaperLayers(uScene, uOutgoingBacking, uOutgoingMatte, uOutgoingSceneMatte, uOutgoingSky,
+      outgoingPoint, uProjection.zw, uOutgoingSeal, uSealAngles.x, 0., uOutgoingLayers, uOutgoingTerrain, uOutgoingPaperDelta, uOutgoingWallpaperMoon,
+      uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
     if (uActorIdle > .5) {
-      if (outgoingActorCoverage < .00001) discard;
-      gl_FragColor = vec4(sceneColor.rgb, sceneColor.a * sceneCoverage * smoothstep(0., .02, outgoingActorCoverage));
+      float coverage = smoothstep(0., .02, outgoingActorCoverage);
+      if (coverage < .00001) discard;
+      gl_FragColor = vec4(sceneColor.rgb, sceneColor.a * sceneCoverage * coverage);
       #include <colorspace_fragment>
       return;
     }
-    vec4 incomingColor = paintedScene(uIncomingScene, vec2(incomingSampleUv.x, 1.0 - incomingSampleUv.y), uIncomingSeal, uSealAngles.y, 1., incomingActorCoverage);
+    vec2 incomingPoint = vec2(incomingSampleUv.x, 1.0 - incomingSampleUv.y);
+    vec4 incomingColor = composeWallpaperLayers(uIncomingScene, uIncomingBacking, uIncomingMatte, uIncomingSceneMatte, uIncomingSky,
+      incomingPoint, uIncomingProjection.zw, uIncomingSeal, uSealAngles.y, 1., uIncomingLayers, uIncomingTerrain, uIncomingPaperDelta, uIncomingWallpaperMoon,
+      uIncomingCaseOrigin, uIncomingCaseDestination, uIncomingCaseLight, uIncomingCaseFocus, incomingActorCoverage);
     vec4 geometry = texture2D(uGeometry, sampleUv);
     ${CONTOUR_HANDOFF_GLSL}
 
@@ -313,6 +332,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     const resources = new Map();
     const resourceRetryAt = new Map();
     const sceneTextures = new Map();
+    const wallpaperTextures = new Map();
+    const wallpaperRequests = new Map();
     const geometryTextures = new Map();
     const projectionNodes = new Array(SCENE_PROJECTION_SELECTORS.length).fill(null);
     const motion = { ...getSpatialMotion() };
@@ -372,14 +393,22 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uActorIdle: { value: 0 },
         uActorTime: { value: 0 },
         uActorStrength: { value: 0 },
+        uWallpaperOffset: { value: new THREE.Vector2() },
+        uOutgoingBacking: { value: null }, uOutgoingMatte: { value: null },
+        uIncomingBacking: { value: null }, uIncomingMatte: { value: null },
+        uOutgoingSceneMatte: { value: null }, uIncomingSceneMatte: { value: null },
+        uOutgoingSky: { value: null }, uIncomingSky: { value: null },
+        uOutgoingTerrain: { value: 0 }, uIncomingTerrain: { value: 0 },
+        uOutgoingPaperDelta: { value: 0 }, uIncomingPaperDelta: { value: 0 },
+        uOutgoingWallpaperMoon: { value: new THREE.Vector4() }, uIncomingWallpaperMoon: { value: new THREE.Vector4() },
+        uOutgoingCaseOrigin: { value: new THREE.Vector4() }, uIncomingCaseOrigin: { value: new THREE.Vector4() },
+        uOutgoingCaseDestination: { value: new THREE.Vector4() }, uIncomingCaseDestination: { value: new THREE.Vector4() },
+        uOutgoingCaseLight: { value: 0 }, uIncomingCaseLight: { value: 0 },
+        uOutgoingCaseFocus: { value: 0 }, uIncomingCaseFocus: { value: 0 },
+        uOutgoingLayers: { value: 0 }, uIncomingLayers: { value: 0 },
         uDiscoveryCount: { value: 0 },
         uDiscoveries: { value: Array.from({ length: MAX_DISCOVERIES }, () => new THREE.Vector4()) },
         uDiscoveryOrigins: { value: Array.from({ length: MAX_DISCOVERIES }, () => new THREE.Vector4()) },
-        uDiscoveryArt: { value: Array.from({ length: MAX_DISCOVERIES }, () => new THREE.Vector4()) },
-        uOutgoingDiscoveryDark: { value: new THREE.Color() },
-        uOutgoingDiscoveryPale: { value: new THREE.Color() },
-        uIncomingDiscoveryDark: { value: new THREE.Color() },
-        uIncomingDiscoveryPale: { value: new THREE.Color() },
         uOutgoingDiscoveryContext: { value: -1 },
         uIncomingDiscoveryContext: { value: -1 },
         uOutgoingActorRegions: { value: actorArrays() },
@@ -497,6 +526,14 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         if (activeTextures.has(geometryTextures.get(key))) continue;
         geometryTextures.get(key).dispose(); geometryTextures.delete(key);
       }
+      for (const [key, textures] of wallpaperTextures) {
+        if (wallpaperTextures.size <= 2) break;
+        if (!textures || textures.backing === material.uniforms.uOutgoingBacking.value
+          || textures.backing === material.uniforms.uIncomingBacking.value) continue;
+        for (const texture of [textures.backing, textures.matte, textures.sceneMatte]) texture.dispose();
+        textures.sky?.dispose();
+        wallpaperTextures.delete(key);
+      }
       canvas.dataset.sceneTextures = String(sceneTextures.size);
       canvas.dataset.geometryTextures = String(geometryTextures.size);
     };
@@ -511,7 +548,19 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           if (image === geometryImage) {
             if (!geometryTextures.has(image)) geometryTextures.set(image, createTexture(image));
             renderer.initTexture(geometryTextures.get(image));
-          } else renderer.initTexture(getSceneTexture(image));
+          } else {
+            renderer.initTexture(getSceneTexture(image));
+            if (!reducedMotion) {
+              const entry = getWallpaperLayers(image.currentSrc || image.src);
+              const pending = prepareWallpaperLayers(image);
+              // Cold chapter depth data must not hold up the contour reveal.
+              // Its displacement ramps in after all of its textures arrive.
+              if (entry?.delta && !wallpaperTextures.has(entry)) continue;
+              const layers = await pending;
+              if (disposed) return;
+              if (layers && image === toImage && image !== fromImage) layers.readyAt = -Infinity;
+            }
+          }
         }
       });
 
@@ -536,23 +585,108 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       canvas.dataset.sealPrepared = image.currentSrc || image.src;
     };
 
+    const wallpaperRoot = canvas.closest('.archive-viewport');
+    let gateEntry;
+    const syncGateWallpaper = (strength) => {
+      if (!gateEntry?.isConnected) gateEntry = wallpaperRoot?.querySelector('.gate-seal-entry');
+      if (!gateEntry) return;
+      const offset = material.uniforms.uWallpaperOffset.value;
+      const depth = strength * GATE_WALLPAPER_DEPTH * wallpaperReveal(offset.length() * strength);
+      setCachedStyleProperty(gateEntry, '--gate-wallpaper-x', `${(offset.x * depth).toFixed(3)}px`);
+      setCachedStyleProperty(gateEntry, '--gate-wallpaper-y', `${(offset.y * depth).toFixed(3)}px`);
+    };
+
     const clear = (reason = 'idle') => {
+      if (gateEntry) syncGateWallpaper(0);
       canvas.style.visibility = 'hidden';
       canvas.dataset.sealState = reason;
       delete canvas.dataset.sealRendering;
       delete canvas.dataset.dissolveSource;
       delete canvas.dataset.dissolveProgress;
       canvas.dataset.actorState = reason;
+      delete canvas.dataset.caseFlight;
+      if (!className.includes('boot-contour-dissolve')) caseStudyLens.setSurface(null);
       renderer.clear();
+    };
+
+    const prepareWallpaperLayers = (image) => {
+      const entry = getWallpaperLayers(image.currentSrc || image.src);
+      if (!entry) return null;
+      if (wallpaperTextures.has(entry)) return wallpaperTextures.get(entry);
+      if (!wallpaperRequests.has(entry)) {
+        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face];
+        const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
+          .then(([backing, matte, sceneMatte, sky]) => {
+            if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
+              || (entry.sky && !sky?.naturalWidth)) {
+              if (!disposed) wallpaperTextures.set(entry, null);
+              return null;
+            }
+            const textures = {
+              backing: createTexture(backing, !entry.delta), matte: createTexture(matte),
+              paperDelta: Boolean(entry.delta),
+              sceneMatte: createTexture(sceneMatte), readyAt: performance.now(),
+              sky: sky ? createTexture(sky, true) : null,
+              terrain: Boolean(entry.sky),
+              face: Boolean(entry.face && sky?.naturalWidth),
+            };
+            wallpaperTextures.set(entry, textures);
+            return textures;
+          }).catch(() => {
+            if (!disposed) wallpaperTextures.set(entry, null);
+            return null;
+          }).finally(() => wallpaperRequests.delete(entry));
+        wallpaperRequests.set(entry, pending);
+      }
+      return wallpaperRequests.get(entry);
+    };
+
+    const setWallpaperLayers = (side, image, enabled, appearance) => {
+      const entry = enabled && getWallpaperLayers(image.currentSrc || image.src);
+      if (entry && !wallpaperTextures.has(entry)) prepareWallpaperLayers(image);
+      const textures = wallpaperTextures.get(entry);
+      material.uniforms[`u${side}Backing`].value = textures?.backing ?? null;
+      material.uniforms[`u${side}Matte`].value = textures?.matte ?? null;
+      material.uniforms[`u${side}SceneMatte`].value = textures?.sceneMatte ?? null;
+      material.uniforms[`u${side}Sky`].value = textures?.sky ?? null;
+      material.uniforms[`u${side}Terrain`].value = textures?.terrain ? 1 : 0;
+      material.uniforms[`u${side}PaperDelta`].value = textures?.paperDelta ? 1 : 0;
+      const moon = textures && getWallpaperMoon(image.currentSrc || image.src);
+      if (moon) material.uniforms[`u${side}WallpaperMoon`].value.fromArray(moon);
+      else material.uniforms[`u${side}WallpaperMoon`].value.set(0, 0, 0, 0);
+      const now = performance.now();
+      const layerStrength = textures ? smootherStep((now - textures.readyAt) / 600) : 0;
+      const focus = textures?.face ? caseStudyLens.sample(now) : 0;
+      material.uniforms[`u${side}CaseFocus`].value = focus;
+      if (side === 'Outgoing') {
+        if (focus > 0.) canvas.dataset.caseFlight = 'true';
+        else {
+          delete canvas.dataset.caseFlight;
+          if (!className.includes('boot-contour-dissolve')) caseStudyLens.setSurface(null);
+        }
+      }
+      if (focus > 0.) {
+        const light = isLightAppearance(appearance);
+        const portrait = image.naturalWidth < image.naturalHeight;
+        const { origin } = caseStudyGeometry(width, height, portrait, light);
+        const { x: left, y: top, z: spanX, w: spanY } = material.uniforms[side === 'Outgoing' ? 'uProjection' : 'uIncomingProjection'].value;
+        const offset = material.uniforms.uWallpaperOffset.value;
+        const drift = -.19 * layerStrength * wallpaperReveal(offset.length() * layerStrength);
+        const surface = caseStudySurface(width, height, { left, top, width: spanX, height: spanY },
+          portrait, light, focus, offset.x * drift, offset.y * drift);
+        if (side === 'Outgoing') caseStudyLens.setSurface(surface);
+        material.uniforms[`u${side}CaseOrigin`].value.fromArray(origin);
+        material.uniforms[`u${side}CaseDestination`].value.set((surface.x - left) / spanX, (surface.y - top) / spanY, surface.rx / spanX, surface.ry / spanY);
+        material.uniforms[`u${side}CaseLight`].value = Number(light);
+      }
+      material.uniforms[`u${side}Layers`].value = layerStrength;
     };
 
     const setActorProfiles = (sceneIndex, image, incoming = false, enabled = true, appearance = themeRef.current) => {
       const side = incoming ? 'Incoming' : 'Outgoing';
+      setWallpaperLayers(side, image, enabled && !className.includes('boot-contour-dissolve'), appearance);
       const portrait = image.naturalHeight > image.naturalWidth;
       material.uniforms[`u${side}DiscoveryContext`].value = enabled ? discoveryContext(sceneIndex, appearance, portrait) : -1;
-      const ink = DISCOVERY_INKS[getSeason(appearance)];
-      material.uniforms[`u${side}DiscoveryDark`].value.copy(ink.dark);
-      material.uniforms[`u${side}DiscoveryPale`].value.copy(ink.pale);
       const key = `${sceneIndex}:${portrait}:${enabled}`;
       if (actorProfileKeys[Number(incoming)] === key) return;
       actorProfileKeys[Number(incoming)] = key;
@@ -583,6 +717,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms.uOutgoingSeal.value.set(0, 0, 0, 0);
       material.uniforms.uIncomingSeal.value.set(0, 0, 0, 0);
       setActorProfiles(sceneIndex, image);
+      setWallpaperLayers('Incoming', image, false);
+      syncGateWallpaper(sceneIndex === 0 ? material.uniforms.uOutgoingLayers.value : 0);
       canvas.style.visibility = 'visible';
       renderer.render(scene, camera);
       trimTextures();
@@ -655,9 +791,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       const discoveries = className.includes('boot-contour-dissolve') ? [] : scenicDiscoveryField.sample(now);
       material.uniforms.uDiscoveryCount.value = discoveries.length;
       discoveries.forEach((discovery, index) => {
-        material.uniforms.uDiscoveries.value[index].set(discovery.kind, discovery.index, discovery.age, discovery.strength);
-        material.uniforms.uDiscoveryOrigins.value[index].set(discovery.x, discovery.y, discovery.context, discovery.horizon);
-        material.uniforms.uDiscoveryArt.value[index].fromArray(discovery.art);
+        material.uniforms.uDiscoveries.value[index].set(0, discovery.index, discovery.age, discovery.strength);
+        material.uniforms.uDiscoveryOrigins.value[index].set(discovery.x, discovery.y, discovery.context, 0);
       });
       canvas.dataset.discoveryCount = String(discoveries.length);
       canvas.dataset.discoveryStrength = discoveries.reduce((strength, discovery) => Math.max(strength, discovery.strength), 0).toFixed(4);
@@ -839,6 +974,13 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms.uSealAngles.value.set(THREE.MathUtils.degToRad(outgoingAngle), THREE.MathUtils.degToRad(incomingAngle));
       setActorProfiles(outgoingSceneIndex, outgoingImage, false, outgoingTheme !== 'boot', outgoingTheme);
       setActorProfiles(incomingSceneIndex, incomingImage, true, true, incomingTheme);
+      if (outgoingIsHome && incomingIsHome
+        && material.uniforms.uOutgoingMatte.value && material.uniforms.uIncomingMatte.value) {
+        // A theme dissolve must not cross two different positions of the seal.
+        material.uniforms.uIncomingLayers.value = material.uniforms.uOutgoingLayers.value;
+      }
+      syncGateWallpaper(outgoingIsHome ? material.uniforms.uOutgoingLayers.value
+        : incomingIsHome ? material.uniforms.uIncomingLayers.value : 0);
       // Authored watercolor plates already contain their final lighting. Match
       // the live DOM's unfiltered art instead of reapplying the legacy grade.
       if ((outgoingIsHome || outgoingImage.src.includes('/painted-v1/')) && outgoingTheme !== 'boot') {
@@ -923,6 +1065,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       scheduleDraw();
     });
     const unsubscribeSeal = subscribeGateSealTurn(scheduleDraw);
+    const wallpaper = className.includes('boot-contour-dissolve') ? null : bindWallpaperMotion(window);
     const sceneRoot = canvas.parentElement;
     const paintingLoaded = event => {
       if (event.target.matches?.(SCENE_PROJECTION_SELECTORS.join(','))) scheduleDraw();
@@ -944,7 +1087,14 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       // One clock owns both time and painting, including after theme/scroll
       // events. A second queued RAF would render an older pose a frame later.
       actorAnimation = createTracerAnimation(({ delta, timestamp }) => {
-        const pose = actorClock.advance(delta, paintedMotionSample(motion, themeTransition, getGateSealPose(timestamp)));
+        const seal = getGateSealPose(timestamp);
+        const [x, y] = wallpaper.sample(timestamp, {
+          restoreAtRest: true,
+          hold: seal.moving || seal.dissolving || themeTransition.active,
+        });
+        const strength = Math.min(1, Math.min(width, height) / 650);
+        material.uniforms.uWallpaperOffset.value.set(x * 35 * strength, y * 24 * strength);
+        const pose = actorClock.advance(delta, paintedMotionSample(motion, themeTransition, seal));
         actorTime = pose.time;
         canvas.dataset.actorSpeed = pose.speed.toFixed(4);
         if (frame) window.cancelAnimationFrame(frame);
@@ -955,6 +1105,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     return () => {
       disposed = true;
       actorAnimation?.dispose();
+      wallpaper?.dispose();
+      if (gateEntry) syncGateWallpaper(0);
       unregisterPreparer();
       window.cancelAnimationFrame(frame);
       observer.disconnect();
@@ -968,6 +1120,12 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
       sceneTextures.forEach(({ texture }) => texture.dispose());
       geometryTextures.forEach((texture) => texture.dispose());
+      wallpaperTextures.forEach(textures => {
+        textures?.backing.dispose();
+        textures?.matte.dispose();
+        textures?.sceneMatte.dispose();
+        textures?.sky?.dispose();
+      });
       geometry.dispose();
       material.dispose();
       renderer.dispose();

@@ -104,6 +104,10 @@ export function useContourReading(ref) {
       if (!touch.moved && Math.abs(delta) >= 28) { touch.moved = true; advance(touch.node, Math.sign(delta)); }
     };
     const end = () => { if (touch) touch.endedAt = performance.now(); };
+    const requestedPage = event => {
+      const node = surface(event.target);
+      if (node && (event.detail === -1 || event.detail === 1)) advance(node, event.detail);
+    };
     const click = event => {
       if (touch?.moved && performance.now() - touch.endedAt < 350) { event.preventDefault(); event.stopPropagation(); }
       touch = null;
@@ -115,6 +119,7 @@ export function useContourReading(ref) {
     root.addEventListener('touchend', end, { passive: true });
     root.addEventListener('touchcancel', end, { passive: true });
     root.addEventListener('click', click, true);
+    root.addEventListener('contour-reading-page', requestedPage);
     return () => {
       disposed = true; observer.disconnect(); mutations.disconnect();
       root.removeEventListener('contour-reading-refresh', scan);
@@ -127,6 +132,7 @@ export function useContourReading(ref) {
       root.removeEventListener('touchstart', start); root.removeEventListener('touchmove', move);
       root.removeEventListener('touchend', end); root.removeEventListener('touchcancel', end);
       root.removeEventListener('click', click, true);
+      root.removeEventListener('contour-reading-page', requestedPage);
     };
   }, [ref]);
 }

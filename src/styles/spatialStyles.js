@@ -1,6 +1,7 @@
 import { THEME_CONTOUR_TRANSITION_DURATION_MS } from '../utils/cinematicTiming.js';
 import { homeCompositionStyles } from './homeCompositionStyles.js';
 import { textMaterialStyles } from './textMaterialStyles.js';
+import { caseStudyStyles } from './caseStudyStyles.js';
 import { coresCompositionStyles } from './coresCompositionStyles.js';
 
 export const spatialStyles = `
@@ -7925,6 +7926,7 @@ export const spatialStyles = `
   }
   ${homeCompositionStyles}
   ${textMaterialStyles}
+  ${caseStudyStyles}
   .living-pigment-field {
     position: absolute; inset: 0; width: 100%; height: 100%;
     pointer-events: none; z-index: 8; visibility: hidden;

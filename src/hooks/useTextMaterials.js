@@ -33,7 +33,7 @@ function layoutBox(node) {
 
 function visibleBounds(node, root) {
   if (!node.getClientRects().length) return null;
-  const visual = node.hasAttribute('data-contour-visual');
+  const visual = node.matches('[data-contour-visual], [data-live-contour-art]');
   const rect = node.getBoundingClientRect();
   const bounds = { left: Math.max(0, rect.left), top: Math.max(0, rect.top), right: Math.min(innerWidth, rect.right), bottom: Math.min(innerHeight, rect.bottom) };
   for (let parent = node; parent && parent !== root; parent = parent.parentElement) {
@@ -88,6 +88,7 @@ export function useTextMaterials(ref) {
     const pendingChanges = new Map();
     const ghosts = new Map();
     const savedMasks = new Map();
+    const liveArtwork = new Map();
     const maskOwner = Symbol('theme-content');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -119,6 +120,14 @@ export function useTextMaterials(ref) {
       layer?.remove(); layer = null;
       savedMasks.forEach((_, node) => releaseTextMask(node, maskOwner));
       savedMasks.clear();
+      for (const [node, layers] of liveArtwork) {
+        for (const layer of layers) {
+          releaseTextMask(layer, maskOwner);
+          delete layer.dataset.liveContourRole;
+        }
+        delete node.dataset.liveContourActive;
+      }
+      liveArtwork.clear();
       ghosts.clear();
       delete root.dataset.textDissolving;
       delete root.dataset.textContentPhase;
@@ -156,6 +165,24 @@ export function useTextMaterials(ref) {
       const projection = readSceneImageProjection(root.querySelector(SCENE_IMAGES[state.sceneIndex]), getSceneCoverProjection(width, height), width);
       renderer.configure(state.geometryImage, projection, getTracerSceneField(state.fromTheme, state.sceneIndex), width, height);
     };
+    const handoffLiveArtwork = state => {
+      for (const node of root.querySelectorAll('[data-live-contour-art]')) {
+        if (!node.getClientRects().length || !visible(node, root)) continue;
+        const layers = [...node.children];
+        const outgoing = layers.find(layer => layer.dataset.liveContourAppearance === state.fromTheme);
+        const incoming = layers.find(layer => layer.dataset.liveContourAppearance === state.toTheme);
+        if (![outgoing, incoming].every(layer => layer?.querySelector('img')?.naturalWidth)) continue;
+        const rect = node.getBoundingClientRect();
+        const width = outgoing.offsetWidth, height = outgoing.offsetHeight;
+        if (!width || !height || !rect.width || !rect.height) continue;
+        liveArtwork.set(node, [outgoing, incoming]);
+        for (const [layer, role] of [[outgoing, 'outgoing'], [incoming, 'incoming']]) {
+          claimTextMask(layer, maskOwner, renderer.mask(rect, role, rect.width / width, rect.height / height, 'live-art'));
+          layer.dataset.liveContourRole = role;
+        }
+        node.dataset.liveContourActive = 'true';
+      }
+    };
     function applyLiveMask() {
       const measurements = targets.filter(node => !savedMasks.has(node) && !node.closest('[data-chapter-text-mask]') && visible(node, root)
         && withinScope(node, localScope)
@@ -172,6 +199,7 @@ export function useTextMaterials(ref) {
     }
     const paint = state => {
       renderer.draw(state.progress, 'default', state.kind === 'theme' ? Math.pow(state.progress, 1.2) : state.progress);
+      if (liveArtwork.size) renderer.draw(state.progress, 'live-art');
       root.dataset.textDissolving = state.kind;
     };
     const unsubscribe = subscribeThemeContourTransition(state => {
@@ -202,7 +230,7 @@ export function useTextMaterials(ref) {
         if (token !== state.token) {
           restore(); token = state.token; scan();
           renderer ??= createTextContourRenderer();
-          configure(state); snapshot(); applyLiveMask();
+          configure(state); snapshot(); applyLiveMask(); handoffLiveArtwork(state);
           beginTracerContourTransition(root, maskOwner, 'crossfade');
           maskTracerContourTransition(root, maskOwner, renderer);
         }

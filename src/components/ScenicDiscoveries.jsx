@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { Orbit, Waves, Compass, Mountain, Sparkles } from 'lucide-react';
+import { Waves } from 'lucide-react';
 import { PIGMENT_SCENE_SELECTORS } from '../data/livingPigmentArt.js';
 import { getSceneCoverProjection } from '../data/cinematicViewport.js';
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
@@ -11,7 +11,6 @@ import { subscribeGateSealTurn } from '../state/gateSealTurnStore.js';
 
 const SCENE_BY_CHAPTER = { intro: 0, cores: 1, projects: 2, professional: 3, education: 3, personal: 4, contact: 5 };
 const QUIET_CONTENT = 'a,button,input,textarea,select,[role="tab"],[role="dialog"],h1,h2,h3,p,.scenic-text,.contour-content,.archive-header,.spatial-hud,.spatial-lore-guide,.gate-seal-entry';
-const ICONS = [null, Orbit, Waves, Compass, Mountain, Sparkles];
 
 const styles = `
   .scenic-discoveries { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
@@ -33,13 +32,12 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
     const layer = ref.current, root = layer.closest('.archive-viewport');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const context = discoveryContext(sceneIndex, theme, portrait);
-    let dwell = 0, hovered = null, press = null, placementFrame = 0;
+    let press = null, placementFrame = 0;
     const available = () => ready && !reduced.matches && !document.hidden
       && root.classList.contains('chapter-settled') && root.dataset.chapterCopyPhase === 'idle'
       && (chapter !== 'intro' || root.dataset.homeIntroStage === 'complete')
       && !document.documentElement.classList.contains('theme-contour-transition-active');
-    const cancelDwell = () => { clearTimeout(dwell); dwell = 0; hovered = null; };
-    const interrupt = () => { cancelDwell(); press = null; scenicDiscoveryField.release(performance.now()); };
+    const interrupt = () => { press = null; scenicDiscoveryField.release(performance.now()); };
     const measure = () => readSceneImageProjection(root.querySelector(PIGMENT_SCENE_SELECTORS[sceneIndex]),
       getSceneCoverProjection(innerWidth, innerHeight), innerWidth);
     const locate = event => {
@@ -56,31 +54,20 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
       }
     };
     triggerRef.current = target => trigger({ target, point: { x: target.anchor[0], y: target.anchor[1] } });
-    const arm = hit => {
-      if (hit?.target.id === hovered) return;
-      cancelDwell();
-      if (!hit || hit.target.kind === 2) return;
-      hovered = hit.target.id;
-      dwell = setTimeout(() => { dwell = 0; trigger(hit); }, 450);
-    };
     const move = event => {
       if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 10) {
-        press = null; cancelDwell(); return;
+        press = null;
       }
-      if (event.buttons && !press) { cancelDwell(); return; }
-      if (event.pointerType !== 'touch') arm(locate(event));
     };
     const down = event => {
       if (event.button !== 0 || !event.isPrimary) return;
       const hit = locate(event);
       if (!hit) return;
       press = { x: event.clientX, y: event.clientY, time: performance.now(), hit, id: event.pointerId };
-      if (event.pointerType === 'touch') arm(hit);
     };
     const up = event => {
       if (press?.id === event.pointerId && isScenicTap(press, { x: event.clientX, y: event.clientY }, performance.now() - press.time)) trigger(press.hit);
       press = null;
-      if (event.pointerType === 'touch') cancelDwell();
     };
     const place = () => {
       placementFrame = 0;
@@ -110,7 +97,7 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
     root.addEventListener('pointerdown', down, { passive: true });
     root.addEventListener('pointerup', up, { passive: true });
     root.addEventListener('pointercancel', interrupt);
-    root.addEventListener('pointerleave', cancelDwell);
+    root.addEventListener('pointerleave', interrupt);
     root.addEventListener('wheel', interrupt, { passive: true });
     window.addEventListener('resize', resize);
     window.addEventListener('blur', interrupt);
@@ -123,19 +110,16 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
       unsubMotion(); unsubTheme(); unsubSeal();
       root.removeEventListener('pointermove', move); root.removeEventListener('pointerdown', down);
       root.removeEventListener('pointerup', up); root.removeEventListener('pointercancel', interrupt);
-      root.removeEventListener('pointerleave', cancelDwell); root.removeEventListener('wheel', interrupt);
+      root.removeEventListener('pointerleave', interrupt); root.removeEventListener('wheel', interrupt);
       window.removeEventListener('resize', resize); document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('blur', interrupt); window.removeEventListener('keydown', escape);
       reduced.removeEventListener('change', visibility);
     };
   }, [theme, chapter, ready, portrait, sceneIndex]);
 
-  return <div ref={ref} className="scenic-discoveries" aria-label="Painted scene discoveries">
+  return <div ref={ref} className="scenic-discoveries" aria-label="Water ripples">
     <style>{styles}</style>
-    {targets.map(target => {
-      const Icon = ICONS[target.kind];
-      return <button key={target.id} className="scenic-discovery" type="button" aria-label={target.label}
-        title={target.label} onClick={() => triggerRef.current?.(target)}><Icon aria-hidden="true" /></button>;
-    })}
+    {targets.map(target => <button key={target.id} className="scenic-discovery" type="button" aria-label={target.label}
+      title={target.label} onClick={() => triggerRef.current?.(target)}><Waves aria-hidden="true" /></button>)}
   </div>;
 });

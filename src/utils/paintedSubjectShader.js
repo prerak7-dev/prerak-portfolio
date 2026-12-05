@@ -1,6 +1,5 @@
 import { MAX_PAINTED_SUBJECTS } from '../data/paintedSubjects.js';
 import { MAX_DISCOVERIES } from './scenicDiscoveries.js';
-import { SCENIC_DISCOVERY_GLSL } from './scenicDiscoveryShader.js';
 
 export const PAINTED_BACKDROP_CLIP_GLSL = `
   float paintedBackdropCoverage(vec2 point, vec4 boundary) {
@@ -21,8 +20,6 @@ export const PAINTED_SUBJECT_GLSL = `
   uniform float uActorTime, uActorStrength, uActorIdle;
   uniform int uDiscoveryCount;
   uniform vec4 uDiscoveries[${MAX_DISCOVERIES}], uDiscoveryOrigins[${MAX_DISCOVERIES}];
-  uniform vec4 uDiscoveryArt[${MAX_DISCOVERIES}];
-  uniform vec3 uOutgoingDiscoveryDark, uOutgoingDiscoveryPale, uIncomingDiscoveryDark, uIncomingDiscoveryPale;
   uniform float uOutgoingDiscoveryContext, uIncomingDiscoveryContext;
   uniform vec4 uOutgoingBackdropClip, uIncomingBackdropClip;
 
@@ -39,12 +36,11 @@ export const PAINTED_SUBJECT_GLSL = `
     return smoothstep(0., .012, min(min(point.x, 1. - point.x), min(point.y, 1. - point.y)));
   }
 
-  ${SCENIC_DISCOVERY_GLSL}
-
-  vec4 animatePainting(sampler2D painting, vec2 point, float incoming, out float coverage) {
+  vec4 animatePainting(sampler2D painting, vec2 point, float incoming, bool registeredSky, float settledOrbit, out float coverage) {
     vec4 original = readPainting(painting, point);
     vec4 result = original;
     coverage = 0.;
+    if (registeredSky) return original;
     for (int i = 0; i < ${MAX_PAINTED_SUBJECTS}; i++) {
       if (incoming < .5 && i >= uOutgoingActorCount || incoming > .5 && i >= uIncomingActorCount) break;
       vec4 region = mix(uOutgoingActorRegions[i], uIncomingActorRegions[i], incoming);
@@ -56,7 +52,8 @@ export const PAINTED_SUBJECT_GLSL = `
       float distance = roundSubject ? length(local) : max(abs(local.x), abs(local.y));
       float weight = 1. - smoothstep(motion.x > 5.5 ? .82 : .78, motion.x > 5.5 ? .97 : 1., distance);
       weight *= 1. - smoothstep(edge.x - edge.y, edge.x + edge.y, point.y);
-      if (motion.x < .5) weight *= paintedBackdropCoverage(point, mix(uOutgoingBackdropClip, uIncomingBackdropClip, incoming));
+      if (motion.x < .5) weight *= (1. - settledOrbit)
+        * paintedBackdropCoverage(point, mix(uOutgoingBackdropClip, uIncomingBackdropClip, incoming));
       if (motion.x > 1.5 && motion.x < 2.5) {
         // The trailing hem slopes up toward the left. A rectangular feather
         // also catches the flowers below it, especially in portrait artwork.
@@ -73,7 +70,7 @@ export const PAINTED_SUBJECT_GLSL = `
         vec4 discovery = uDiscoveries[j], origin = uDiscoveryOrigins[j];
         if (abs(origin.z - mix(uOutgoingDiscoveryContext, uIncomingDiscoveryContext, incoming)) > .1) continue;
         if (abs(discovery.y - float(i)) > .1) continue;
-        if (discovery.x > 1.5 && discovery.x < 2.5) {
+        if (motion.x > 2.5 && motion.x < 3.5) {
           vec2 offset = (point - origin.xy) / (region.zw * vec2(.5, .65));
           float radius = length(offset);
           float rough = sin(offset.x * 17. + offset.y * 8.) * .035 + sin(offset.x * 31. - offset.y * 19.) * .016;
@@ -146,6 +143,6 @@ export const PAINTED_SUBJECT_GLSL = `
       result = mix(result, paint, weight);
       coverage = max(coverage, weight);
     }
-    return discoverPainting(painting, result, point, incoming, coverage);
+    return result;
   }
 `;

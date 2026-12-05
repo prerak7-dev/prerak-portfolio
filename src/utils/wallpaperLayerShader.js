@@ -1,0 +1,143 @@
+import { GATE_WALLPAPER_DEPTH, WALLPAPER_REVEAL_END, WALLPAPER_REVEAL_START } from './wallpaperMotion.js';
+
+export const WALLPAPER_LAYERS_GLSL = `
+  vec3 decodeWallpaperPaper(vec3 paper, vec3 source, float deltaEncoding) {
+    if (deltaEncoding < .5) return paper;
+    vec3 delta = (paper * 255. - 128.) / 127.;
+    return clamp(source + delta * abs(delta), 0., 1.);
+  }
+
+  vec3 overRegisteredPaint(vec3 under, sampler2D original, sampler2D paper, vec2 point, float alpha, float deltaEncoding) {
+    if (alpha <= 0.) return under;
+    vec3 paint = readPainting(original, point).rgb;
+    if (alpha >= 1.) return paint;
+    vec4 backing = readPainting(paper, point);
+    vec3 revealed = decodeWallpaperPaper(backing.rgb, paint, deltaEncoding);
+    // All overlapping masks at this source pixel describe the same observed
+    // pigment. Divide by their combined coverage, not the winning plane's
+    // mask, so a crossing does not add another copy of the original edge.
+    float total = max(alpha, (backing.a * 255. - 128.) / 127.);
+    vec3 pigment = revealed * alpha + (paint - revealed) * (alpha / total);
+    return under * (1. - alpha) + pigment;
+  }
+
+  vec4 composeWallpaperLayers(
+    sampler2D original, sampler2D paper, sampler2D shoreMatte, sampler2D sceneMatte, sampler2D sky,
+    vec2 point, vec2 size, vec4 seal, float angle, float incoming,
+    float enabled, float terrainEnabled, float deltaEncoding, vec4 moonRegion,
+    vec4 caseOrigin, vec4 caseDestination, float caseLight, float caseFocus, out float coverage
+  ) {
+    vec2 travel = uWallpaperOffset * enabled;
+    float pose = smoothstep(${WALLPAPER_REVEAL_START}, ${WALLPAPER_REVEAL_END}, length(travel));
+    vec2 actorPoint = point;
+    vec3 color = vec3(0.);
+    bool registeredSky = moonRegion.z > 0.;
+    float paintCoverage = 0.;
+    float faceCoverage = 0.;
+
+    // One composition at every moving pose. Only the sample coordinates
+    // change: no flat/layered crossfade, rim lift, or old-position detail.
+    if (pose > 0. || registeredSky || caseFocus > 0.) {
+      vec2 shift = travel * pose / size;
+      float orbitDepth = registeredSky ? -.12 : -.19;
+      vec2 orbitPoint = point - shift * orbitDepth;
+      vec2 valleyPoint = point - shift * .14;
+      vec2 gatePoint = point - shift * ${GATE_WALLPAPER_DEPTH};
+      vec2 cliffPoint = point - shift * .74;
+      vec2 leftPoint = point - shift * 1.03;
+      vec2 rightPoint = point - shift * 1.18;
+      vec3 caseInk = vec3(0.);
+      float transfer = smoothstep(.012, .82, caseFocus);
+      if (caseFocus > 0.) {
+        vec2 local = (point - caseDestination.xy) / caseDestination.zw;
+        orbitPoint = caseOrigin.xy + local * caseOrigin.zw;
+        float phase = mod(uActorTime * .135, 6.2831853);
+        vec4 face = readPainting(sky, .5 + rotatePaint(local, phase) * .476);
+        // The paint turns, but the soft light on the reading area stays put.
+        // Preserve the seasonal pigment instead of mapping it to a gray ramp.
+        float wash = 1. - smoothstep(.84, 1.025, length(local));
+        float light = dot(face.rgb, vec3(.2126, .7152, .0722));
+        vec3 nightInk = face.rgb / (1. + 4.9 * wash * light);
+        vec3 dayInk = mix(face.rgb, vec3(1., .99, .975), .25 * wash);
+        caseInk = mix(nightInk, dayInk, caseLight);
+        faceCoverage = face.a * transfer;
+      }
+      float orbit = readPainting(sceneMatte, orbitPoint).r;
+      if (caseFocus > 0.) {
+        // The original painting has no pixels past the right crop. Gently
+        // retire that end as its complete, registered face comes into view.
+        orbit *= 1. - smoothstep(.984, 1.009, orbitPoint.x) * smoothstep(0., .12, caseFocus);
+      }
+      bool landscape = pose > 0. || caseFocus > 0.;
+      float gate = landscape ? readPainting(sceneMatte, gatePoint).g : 0.;
+      float cliff = landscape ? readPainting(shoreMatte, cliffPoint).b : 0.;
+      float left = landscape ? readPainting(shoreMatte, leftPoint).r : 0.;
+      float right = landscape ? readPainting(shoreMatte, rightPoint).g : 0.;
+      float terrain = 0.;
+      paintCoverage = pose > 0. || caseFocus > 0. ? 1. : orbit;
+      color = readPainting(paper, point).rgb;
+      if (deltaEncoding > .5) color = decodeWallpaperPaper(color, readPainting(original, point).rgb, deltaEncoding);
+      if (terrainEnabled > .5) {
+        terrain = readPainting(sceneMatte, valleyPoint).b;
+        if (terrain >= 1.) color = readPainting(paper, valleyPoint).rgb;
+        else {
+          color = readPainting(sky, point).rgb;
+          if (terrain > 0.) {
+            color = readPainting(paper, valleyPoint).rgb
+              + (color - readPainting(sky, valleyPoint).rgb) * (1. - terrain);
+          }
+        }
+      } else if (registeredSky) {
+        float moon = readPainting(sceneMatte, valleyPoint).b;
+        if (moon > 0.) {
+          orbit = moon;
+          orbitDepth = .14;
+          // Rotate the pigment and its coverage at the same source point.
+          // This keeps the painted rim attached through the full revolution.
+          vec2 local = (valleyPoint - moonRegion.xy) / moonRegion.zw;
+          float phase = mod(uActorTime * mix(uOutgoingActorMotion[1].y, uIncomingActorMotion[1].y, incoming), 6.2831853);
+          orbitPoint = moonRegion.xy + rotatePaint(local, phase) * moonRegion.zw;
+          orbit = readPainting(sceneMatte, orbitPoint).b;
+        } else if (orbit > 0.) {
+          // Pull the ribbon's pigment along its arc. The feathered outer
+          // fibers stay on the same plane, rather than being redrawn over it.
+          vec4 clip = mix(uOutgoingBackdropClip, uIncomingBackdropClip, incoming);
+          vec2 normal = (orbitPoint - clip.xy) / max(clip.zw * clip.zw * size, vec2(.001));
+          vec2 tangent = normalize(vec2(-normal.y, normal.x));
+          float phase = uActorTime * mix(uOutgoingActorMotion[0].y, uIncomingActorMotion[0].y, incoming);
+          orbitPoint += tangent * (3. * sin(phase) * uActorStrength * smoothstep(.32, .96, orbit)) / size;
+        }
+        paintCoverage = pose > 0. ? 1. : orbit;
+      }
+      // Reserve one shared coverage budget for the original and extended
+      // surfaces. Their overlap must never briefly reveal the backing.
+      if (caseFocus > 0.) orbit *= (1. - transfer) / max(.0001, 1. - faceCoverage);
+      color = overRegisteredPaint(color, original, paper, orbitPoint, orbit, deltaEncoding);
+      color = overRegisteredPaint(color, original, paper, gatePoint, gate, deltaEncoding);
+      color = overRegisteredPaint(color, original, paper, cliffPoint, cliff, deltaEncoding);
+      color = overRegisteredPaint(color, original, paper, leftPoint, left, deltaEncoding);
+      color = overRegisteredPaint(color, original, paper, rightPoint, right, deltaEncoding);
+      if (caseFocus > 0.) {
+        // The opened archival face is now in front of the distant shore.
+        color = mix(color, caseInk, faceCoverage);
+      }
+
+      // Carry the live paint (cloak, water, satellite and seal) at the visible
+      // depth. Fractional coverage blends coordinates, never animated colors
+      // from competing planes or a hard switch at an alpha threshold.
+      float gateDepth = ${GATE_WALLPAPER_DEPTH};
+      float actorDepth = mix(0., .14, terrain);
+      actorDepth = mix(actorDepth, orbitDepth, orbit);
+      actorDepth = mix(actorDepth, gateDepth, gate);
+      actorDepth = mix(actorDepth, .74, cliff);
+      actorDepth = mix(actorDepth, 1.03, left);
+      actorDepth = mix(actorDepth, 1.18, right);
+      actorPoint = point - shift * actorDepth;
+    }
+    vec4 animated = paintedScene(original, actorPoint, seal, angle, incoming, registeredSky, smoothstep(0., .18, caseFocus), coverage);
+    if (paintCoverage <= 0.) return animated;
+    if (!registeredSky) color += (animated.rgb - readPainting(original, actorPoint).rgb) * (1. - faceCoverage);
+    coverage = paintCoverage;
+    return vec4(clamp(color, 0., 1.), animated.a);
+  }
+`;

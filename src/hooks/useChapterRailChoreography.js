@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { SplineCurve, Vector2 } from 'three';
 import { CHAPTER_RAIL_STAGES } from '../data/chapterRailCelestialData.js';
+import { caseStudyRim, caseStudySurface } from '../data/caseStudyArt.js';
+import { isLightAppearance } from '../data/themeAppearance.js';
+import { caseStudyLens } from '../state/caseStudyLens.js';
 import { cinematicSmootherStep, getCinematicSceneReveals } from '../data/cinematicSceneTimeline.js';
 import { subscribeSpatialMotion } from '../state/spatialMotionStore.js';
 import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
@@ -171,6 +174,35 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       readStageImage(stage.selector), fallback, window.innerWidth,
     );
 
+    const currentSurface = progress => {
+      const stage = CHAPTER_RAIL_STAGES[2];
+      const image = readStageImage(stage.selector);
+      return caseStudyLens.getSurface() ?? caseStudySurface(innerWidth, innerHeight,
+        readStageProjection(stage, createFallbackProjection()), image?.naturalHeight > image?.naturalWidth,
+        isLightAppearance(themeRef.current), progress);
+    };
+    const alignPortrait = surface => {
+      if (!surface || !listRef.current) {
+        delete rail.dataset.caseRim;
+        return;
+      }
+      const list = listRef.current;
+      const attachment = cinematicSmootherStep(clamp((surface.progress - .33) / .57));
+      const rest = rail.offsetTop + 12;
+      const left = list.getBoundingClientRect().left;
+      const middle = left + list.clientWidth / 2;
+      const clipX = x => clamp(x, surface.x - .93 * surface.rx, surface.x + .93 * surface.rx);
+      const middleRim = caseStudyRim(surface, clipX(middle), true);
+      const vertical = (middleRim - rest) * attachment;
+      rail.dataset.caseRim = 'true';
+      setCachedStyleProperty(rail, '--case-rail-shift', `${vertical.toFixed(2)}px`);
+      itemRefs.current.forEach(item => {
+        const x = left + item.offsetLeft + item.offsetWidth / 2 - list.scrollLeft;
+        const delta = clamp(caseStudyRim(surface, clipX(x), true) - middleRim, -14, 36);
+        setCachedStyleProperty(item, '--case-rail-curve', `${(delta * attachment).toFixed(2)}px`);
+      });
+    };
+
     const render = () => {
       frame = 0;
       const isContour = !compactQuery.matches;
@@ -183,14 +215,19 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       rail.dataset.scrollable = String(scrollable || !isContour);
       rail.dataset.scrollOffset = scrollOffset.toFixed(4);
       rail.dataset.visibleCount = String(isContour ? visibleCount : Math.min(3, itemCount));
+      const focus = caseStudyLens.sample(performance.now());
+      const surface = focus > 0 && Math.abs(scenePosition - 2) < .5 ? currentSurface(focus) : null;
       if (!isContour) {
         cancelFlights();
         edgeMasks.reset();
         itemRefs.current.forEach(item => { item.style.visibility = ''; item.inert = false; item.removeAttribute('aria-hidden'); });
         if (navigation) { navigation.journey = null; navigation.items = []; }
-        rail.dataset.moving = 'false';
+        alignPortrait(surface);
+        rail.dataset.moving = String(Boolean(surface && focus < 1));
+        if (surface && !reducedQuery.matches && !document.hidden) scheduleRender();
         return;
       }
+      delete rail.dataset.caseRim;
       if (!labelSizes.length) labelSizes = itemRefs.current.map(item => {
         const label = item?.querySelector('strong');
         return { width: label?.offsetWidth || 120, height: label?.offsetHeight || 24 };
@@ -205,6 +242,18 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       const bounds = { left: 16, right: innerWidth - 16, top: 82, bottom: innerHeight - (landscape ? 96 : 78) };
       const markerSize = landscapeQuery.matches ? 19.2 : 24;
       const markerCenter = 6 + markerSize / 2;
+      const followCaseRim = (items, stageIndex) => {
+        if (stageIndex !== 2 || !surface) return items;
+        const attachment = cinematicSmootherStep(clamp(surface.progress / .72));
+        const upper = bounds.top + 22;
+        const lower = bounds.bottom - 22;
+        return items.map((item, index) => {
+          const slot = (index - scrollOffset) / Math.max(1, visibleCount - 1);
+          const y = lerp(item.y + 22, lerp(upper, lower, slot), attachment);
+          const x = caseStudyRim(surface, y) - markerCenter;
+          return { ...item, x: lerp(item.x, x, attachment), y: y - 22 };
+        });
+      };
       const layout = stageIndex => {
         const source = CHAPTER_RAIL_STAGES[stageIndex];
         const projection = readStageProjection(source, fallback);
@@ -220,7 +269,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
           const railBounds = stageIndex === 1 && axis === 'x' && innerHeight <= 500
             ? { ...bounds, top: innerHeight - 86, bottom: innerHeight - 28, right: innerWidth - 100 }
             : bounds;
-          return fitScrollableRail(samples, labelSizes.map(size => ({ width: size.width + markerSize + 20, height: 44 })), visibleCount, scrollOffset, railBounds, axis);
+          return followCaseRim(fitScrollableRail(samples, labelSizes.map(size => ({ width: size.width + markerSize + 20, height: 44 })), visibleCount, scrollOffset, railBounds, axis), stageIndex);
         }
         const routes = new Map();
         for (let i = 0; i < visibleCount; i++) for (let j = i + 1; j < visibleCount; j++) routes.set(`${i}:${j}`, { axis, sign: -1 });
@@ -235,7 +284,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
           anchors.forEach(point => { point.y += shift; });
         }
         const visible = separateRailItems(anchors, bounds, 6, routes);
-        return visible;
+        return followCaseRim(visible, stageIndex);
       };
       const from = navigation?.items.length === itemCount ? navigation.items : layout(transition.fromIndex);
       const to = layout(transition.toIndex);
@@ -279,7 +328,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         cancelFlights();
         buttons = interpolateRailLayout(from, to, transition.mix, bounds);
       }
-      const moving = transition.mix > 0 && transition.mix < 1;
+      const moving = (transition.mix > 0 && transition.mix < 1) || Boolean(surface && focus < 1);
       if (rail.dataset.moving !== String(moving)) rail.dataset.moving = String(moving);
       renderedItems = buttons;
       const reveals = buttons.map((_, index) => scrollable ? getRailEdgeReveal(index - scrollOffset, visibleCount) : 1);
@@ -339,6 +388,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       scenePosition = motion.scenePosition;
       scheduleRender();
     });
+    const unsubscribeCase = caseStudyLens.subscribe(scheduleRender);
     const unsubscribeNavigation = subscribeThemeContourTransition((transition) => {
       if (transition.active && transition.kind === 'chapter'
         && Number.isInteger(transition.targetChapterIndex)) {
@@ -372,6 +422,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
     return () => {
       disposed = true;
       unsubscribe();
+      unsubscribeCase();
       unsubscribeNavigation();
       edgeMasks.dispose();
       cancelFlights();

@@ -6,7 +6,7 @@ export function interpolateRailLayout(from, to, progress, bounds) {
   return createRailJourney(from, to, bounds)(progress);
 }
 
-export function createRailJourney(from, to, bounds) {
+export function createRailJourney(from, to, bounds, timing = ease) {
   // Choose one orbital direction for the entire constellation. Per-tab choices
   // can send Home around the opposite side of the scene from its neighbours.
   let inwardSweep = 0;
@@ -49,7 +49,7 @@ export function createRailJourney(from, to, bounds) {
   return progress => {
     if (progress <= 0) return from;
     if (progress >= 1) return to;
-    const angle = Math.PI * ease(progress);
+    const angle = Math.PI * timing(progress);
     const t = (1 - Math.cos(angle)) / 2;
     const arc = Math.sin(angle);
     return from.map((a, index) => ({

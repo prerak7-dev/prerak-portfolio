@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePortraitArtwork } from '../hooks/usePortraitArtwork.js';
-import { Moon, Sun, Leaf, Flower2, Snowflake, ChevronLeft, ChevronRight, BookOpen } from 'lucide-react';
+import { Moon, Sun, Leaf, Flower2, Snowflake, ChevronLeft, ChevronRight, BookOpen, Smartphone } from 'lucide-react';
 import { getSeason, isLightAppearance, appearanceId } from '../data/themeAppearance.js';
 import {
   projectArchitectures,
@@ -12,7 +12,7 @@ import { CINEMATIC_ASSET_GEOMETRY, getCinematicAssets } from '../data/cinematicA
 import { getChapterCelestialAsset } from '../data/chapterRailCelestialData.js';
 import { getLoreAvatarState } from '../data/loreAvatarData.js';
 import { createAssetPath, createMailtoHref, getSafeLinkProps } from '../security/contentSecurity.js';
-import { CASE_STUDY_TIMING, useCaseStudySequence } from '../hooks/useCaseStudySequence.js';
+import { CASE_STUDY_TIMING } from '../hooks/useCaseStudySequence.js';
 import { useChapterRailChoreography } from '../hooks/useChapterRailChoreography.js';
 import { useChapterRailEntrance } from '../hooks/useChapterRailEntrance.js';
 import { useChapterRailScroll } from '../hooks/useChapterRailScroll.js';
@@ -25,7 +25,8 @@ import { useChapterTextTransition } from '../hooks/useChapterTextTransition.js';
 import { useContourReading } from '../hooks/useContourReading.js';
 import { HOME_COMPACT_QUERY } from '../utils/homeCompositionLayout.js';
 import { changeTextContent } from '../utils/changeTextContent.js';
-import { ContourCores, ContourCaseStudies } from './ContourChapterContent.jsx';
+import { ContourCores } from './ContourChapterContent.jsx';
+import { CaseStudyOrbit } from './CaseStudyOrbit.jsx';
 import {
   getGatewayTransition,
   subscribeGatewayTransition,
@@ -551,6 +552,23 @@ const THEME_ICONS = { default: Moon, fall: Leaf, spring: Flower2, winter: Snowfl
 function SpatialHud({ theme, onThemeChange, onThemeChosen }) {
   const season = getSeason(theme);
   const light = isLightAppearance(theme);
+  const [tiltPermission, setTiltPermission] = useState('unrequested');
+  const [showTiltPermission, setShowTiltPermission] = useState(false);
+  useEffect(() => {
+    if (typeof window.DeviceOrientationEvent?.requestPermission !== 'function') return;
+    const allowed = window.matchMedia('(pointer: coarse) and (prefers-reduced-motion: no-preference)');
+    const sync = () => setShowTiltPermission(allowed.matches);
+    sync();
+    allowed.addEventListener('change', sync);
+    return () => allowed.removeEventListener('change', sync);
+  }, []);
+  const enableTilt = async () => {
+    try {
+      setTiltPermission(await window.DeviceOrientationEvent.requestPermission());
+    } catch {
+      setTiltPermission('denied');
+    }
+  };
   return (
     <aside className="spatial-hud theme-switcher" aria-label="Theme selector">
       <div className="theme-switcher-wash" aria-hidden="true" />
@@ -573,6 +591,14 @@ function SpatialHud({ theme, onThemeChange, onThemeChosen }) {
           {light ? <Sun aria-hidden="true" strokeWidth={1.5} /> : <Moon aria-hidden="true" strokeWidth={1.5} />}
           <span className="theme-icon-tooltip" role="tooltip">{light ? 'Switch to dark' : 'Switch to light'}</span>
         </button>
+        {showTiltPermission && tiltPermission !== 'granted' && (
+          <button type="button" aria-label="Enable wallpaper tilt" onClick={enableTilt}>
+            <Smartphone aria-hidden="true" strokeWidth={1.5} />
+            <span className="theme-icon-tooltip" role="tooltip">
+              {tiltPermission === 'denied' ? 'Motion access unavailable' : 'Enable wallpaper tilt'}
+            </span>
+          </button>
+        )}
       </div>
     </aside>
   );
@@ -1318,7 +1344,6 @@ const MemoArchiveHeader = memo(ArchiveHeader);
 const MemoChapterRail = memo(ChapterRail);
 const MemoLoreGuide = memo(LoreGuide);
 const MemoSpatialHud = memo(SpatialHud);
-const MemoArchitectureDialog = memo(ArchitectureDialog);
 
 export function SpatialExperience({
   profile,
@@ -1339,7 +1364,6 @@ export function SpatialExperience({
   const themePromptCompletedRef = useRef(themePromptCompleted);
   themePromptCompletedRef.current = themePromptCompleted;
   const [introGuideReady, setIntroGuideReady] = useState(false);
-  const [architectureProject, setArchitectureProject] = useState(null);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [cinematicReadiness, setCinematicReadiness] = useState(() => ({
     ...getCinematicReadiness(),
@@ -1355,20 +1379,11 @@ export function SpatialExperience({
   const chapterIsSettled = experienceVisible && cinematicReadiness.settled && !chapterNavigationActive;
   const contentIsVisible = experienceVisible;
   const projectsActive = contentIsVisible && displayedContentIndex === 2;
-  const projectsInteractive = projectsActive && chapterIsSettled && activeIndex === 2;
 
   useEffect(() => subscribeCinematicReadiness((next) => {
     setCinematicReadiness({ ...next });
   }), []);
 
-  const {
-    cycle: projectCycle,
-    displayedIndex: displayedProjectIndex,
-    entryDelay: projectEntryDelay,
-    phase: projectSequencePhase,
-    selectedIndex: selectedProjectIndex,
-    selectProject,
-  } = useCaseStudySequence(projectsActive, spatialPortfolio.projects.length);
   const handleIntro = useCallback(() => onChapterSelect(0), [onChapterSelect]);
   const handleIntroGuideReady = useCallback(() => setIntroGuideReady(true), []);
   const handleThemeChosen = useCallback(() => {
@@ -1376,41 +1391,16 @@ export function SpatialExperience({
       shouldUpdate: () => !themePromptCompletedRef.current,
     });
   }, [themePromptCompleted]);
-  const handleArchitectureClose = useCallback(() => setArchitectureProject(null), []);
-  const handleArchitectureOpen = useCallback(() => {
-    setArchitectureProject(spatialPortfolio.projects[displayedProjectIndex]);
-  }, [displayedProjectIndex]);
 
   const scenes = useMemo(() => [
     <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} profile={profile} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} onGuideReady={handleIntroGuideReady} />,
     <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} onContinue={() => onChapterSelect(2)} />,
-    <ContourCaseStudies
-      cycle={projectCycle}
-      displayedProjectIndex={displayedProjectIndex}
-      entryDelay={projectEntryDelay}
-      isActive={projectsActive}
-      onProjectChange={selectProject}
-      onOpenArchitecture={handleArchitectureOpen}
-      selectedProjectIndex={selectedProjectIndex}
-      sequencePhase={projectSequencePhase}
-      theme={theme}
-    />,
+    <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
     null,
     null,
     null,
     null,
-  ], [contentIsVisible, displayedContentIndex, displayedProjectIndex, onChapterSelect, handleArchitectureOpen, handleIntroGuideReady, profile, projectCycle, projectEntryDelay, projectSequencePhase, projectsActive, selectProject, selectedProjectIndex, theme]);
-  const systemsOverlay = useMemo(() => (
-    <ProjectTopology
-      cycle={projectCycle}
-      entryDelay={projectEntryDelay}
-      isInteractive={projectsInteractive}
-      onOpenArchitecture={handleArchitectureOpen}
-      project={spatialPortfolio.projects[displayedProjectIndex]}
-      sequencePhase={projectSequencePhase}
-      theme={theme}
-    />
-  ), [displayedProjectIndex, handleArchitectureOpen, projectCycle, projectEntryDelay, projectSequencePhase, projectsInteractive, theme]);
+  ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, theme]);
   const environmentStyle = useMemo(() => {
     const visualAssets = getCinematicAssets(theme, { portrait });
     return {
@@ -1475,7 +1465,6 @@ export function SpatialExperience({
       />
       <ArchiveProgress activeIndex={activeIndex} />
       <ScenicDiscoveries theme={theme} chapter={spatialChapters[activeIndex]?.id} ready={experienceVisible} portrait={portrait} />
-      {architectureProject && <MemoArchitectureDialog project={architectureProject} onClose={handleArchitectureClose} />}
     </div>
   );
 }
