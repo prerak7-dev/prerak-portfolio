@@ -9,6 +9,7 @@ const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/
 const { chromium, devices } = require('playwright');
 const sharp = require('sharp');
 const output = 'tmp/wallpaper-motion';
+const landscapesOnly = process.argv.includes('--landscapes-only');
 await mkdir(output, { recursive: true });
 const server = await chromium.launchServer({
   executablePath: process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined,
@@ -211,25 +212,27 @@ try {
       affected[(i >> 2) % width < width / 2 ? 'left' : 'right']++;
     }
     assert(affected.left > 100 && affected.right > 100, JSON.stringify(affected));
-    const [left, top, spanX, spanY] = result.projection;
-    const [viewWidth, viewHeight] = result.viewport;
-    const gateX = Math.round(width * (left + spanX * .50) / viewWidth);
-    const gateY = Math.round(height * (top + spanY * (label === 'mobile' ? .75 : .77)) / viewHeight);
-    const gatePosition = await page.evaluate(() => {
-      const entry = document.querySelector('.gate-seal-entry');
-      const transform = getComputedStyle(entry).translate.split(' ').map(Number.parseFloat);
-      return { transform, offset: window.wallpaperOffset, strength: window.wallpaperLayers };
-    });
-    assert(gatePosition.transform[0] > 3, 'The gate must visibly travel at its own depth');
-    gatePosition.transform.forEach((value, axis) => {
-      assert(Math.abs(value - gatePosition.offset[axis] * gatePosition.strength * GATE_WALLPAPER_DEPTH) < .05,
-        'Gate hit target and rendered plane must share their offset');
-    });
-    const gateDx = Math.round(gatePosition.transform[0] * width / viewWidth);
-    const gateDy = Math.round(gatePosition.transform[1] * height / viewHeight);
-    for (const y of [gateY - 15, gateY + 15]) {
-      const i = ((y + gateDy) * width + gateX + gateDx) * 4;
-      assert(active[i + 3] > 240, 'The moving gate plate must span both sides of the former seam');
+    if (!landscapesOnly) {
+      const [left, top, spanX, spanY] = result.projection;
+      const [viewWidth, viewHeight] = result.viewport;
+      const gateX = Math.round(width * (left + spanX * .50) / viewWidth);
+      const gateY = Math.round(height * (top + spanY * (label === 'mobile' ? .75 : .77)) / viewHeight);
+      const gatePosition = await page.evaluate(() => {
+        const entry = document.querySelector('.gate-seal-entry');
+        const transform = getComputedStyle(entry).translate.split(' ').map(Number.parseFloat);
+        return { transform, offset: window.wallpaperOffset, strength: window.wallpaperLayers };
+      });
+      assert(gatePosition.transform[0] > 3, 'The gate must visibly travel at its own depth');
+      gatePosition.transform.forEach((value, axis) => {
+        assert(Math.abs(value - gatePosition.offset[axis] * gatePosition.strength * GATE_WALLPAPER_DEPTH) < .05,
+          'Gate hit target and rendered plane must share their offset');
+      });
+      const gateDx = Math.round(gatePosition.transform[0] * width / viewWidth);
+      const gateDy = Math.round(gatePosition.transform[1] * height / viewHeight);
+      for (const y of [gateY - 15, gateY + 15]) {
+        const i = ((y + gateDy) * width + gateX + gateDx) * 4;
+        assert(active[i + 3] > 240, 'The moving gate plate must span both sides of the former seam');
+      }
     }
     await page.screenshot({ path: `${output}/${label}.png` });
     if (label === 'desktop') {
@@ -281,6 +284,7 @@ try {
     }
     for (const [chapter, scene] of [['Cores', 1], ['Case Studies', 2], ['Experience', 3], ['Education', 3], ['Field Notes', 4], ['Contact', 5]]) {
       if (process.argv.includes('--chronology-only') && scene !== 3) continue;
+      if (landscapesOnly && scene < 4) continue;
       const name = chapter.toLowerCase().replaceAll(' ', '-');
       await page.getByRole('tab', { name: chapter, exact: true }).click();
       await page.waitForFunction(({ selector, scene, name }) => {
@@ -309,6 +313,8 @@ try {
         const lowerHeight = Math.min(height - 1, Math.floor(.94 * height));
         const lowerOffset = lowerHeight * width * 4;
         assert.deepEqual(paint.subarray(lowerOffset), turned.subarray(lowerOffset), 'Foreground must not shimmer as the celestial subjects rotate');
+      }
+      if (scene >= 3) {
         if (label === 'desktop') await page.mouse.move(110, 580);
         else await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 42, gamma: -16 })));
         await page.waitForFunction(() => window.wallpaperOffset?.[0] < -8);

@@ -1,9 +1,10 @@
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { CHAPTER_WALLPAPER_GUIDES } from './chapter-wallpaper-guides.mjs';
+import { CHAPTER_WALLPAPER_GUIDES, UNIFIED_LANDSCAPE_CHAPTERS } from './chapter-wallpaper-guides.mjs';
 import { continueWallpaperPaper } from './wallpaper-paper-continuation.mjs';
 import { fitPigmentMatte } from './wallpaper-pigment-matte.mjs';
 import { registerWallpaperPlates } from './wallpaper-register-plates.mjs';
+import { extendFieldSky, registerFieldHorizon } from './wallpaper-field-horizon.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const sharp = require('sharp');
@@ -57,6 +58,14 @@ async function renderChapter(key, name, portrait) {
       <rect width="100%" height="100%" fill="black"/><path fill="white" d="${path}"/>
     </svg>`,
   )).removeAlpha().greyscale().blur(2).raw().toBuffer()));
+  const unified = UNIFIED_LANDSCAPE_CHAPTERS.has(name);
+  const fieldHorizon = name === 'field' ? registerFieldHorizon(paint, seeds[2], width, height) : null;
+  if (fieldHorizon) seeds[2] = fieldHorizon.matte;
+  if (unified) {
+    // Do not retain a copy of the landscape in the celestial matte where
+    // its silhouette touches the horizon.
+    for (let p = 0; p < pixels; p++) seeds[0][p] = Math.min(seeds[0][p], 255 - seeds[2][p]);
+  }
   const lunar = name === 'chronology' ? fitMoonRim(paint, width, height, portrait) : null;
   const moon = lunar?.mask;
   if (lunar) { moonRegistry[key] = lunar.region; wroteMoon = true; }
@@ -66,9 +75,10 @@ async function renderChapter(key, name, portrait) {
   // into the rear plate. Only the strip exposed by parallax is ever visible.
   const guarded = await gray(excluded).threshold(18).erode(9).greyscale().raw().toBuffer();
   const restored = continueWallpaperPaper(paint, guarded, width, height);
+  if (fieldHorizon) extendFieldSky(paint, restored, seeds[0], width, height, fieldHorizon);
   const layers = [];
   for (const [index, seed] of seeds.entries()) {
-    if (!paths[index]) { layers.push(seed); continue; }
+    if (!paths[index] || (fieldHorizon && index === 2)) { layers.push(seed); continue; }
     const [core, support] = await Promise.all([
       gray(seed).threshold(246).dilate(3).greyscale().raw().toBuffer(),
       gray(seed).blur(3).greyscale().raw().toBuffer(),
@@ -90,7 +100,8 @@ async function renderChapter(key, name, portrait) {
   const rear = Buffer.alloc(pixels * 4);
   for (let p = 0; p < pixels; p++) {
     const i = p * 3, j = p * 4;
-    scene[j] = layers[0][p]; scene[j + 1] = layers[1][p]; scene[j + 2] = moon?.[p] ?? 0; scene[j + 3] = 255;
+    scene[j] = unified ? Math.min(layers[0][p], 255 - layers[2][p]) : layers[0][p];
+    scene[j + 1] = layers[1][p]; scene[j + 2] = moon?.[p] ?? 0; scene[j + 3] = 255;
     shore[i] = layers[3][p]; shore[i + 1] = layers[4][p]; shore[i + 2] = layers[2][p];
     rear[j] = restored[i]; rear[j + 1] = restored[i + 1]; rear[j + 2] = restored[i + 2]; rear[j + 3] = 255;
   }
@@ -101,8 +112,11 @@ async function renderChapter(key, name, portrait) {
     sceneRgb[i] = scene[j]; sceneRgb[i + 1] = scene[j + 1]; sceneRgb[i + 2] = scene[j + 2];
   }
   await mkdir(output, { recursive: true });
-  const write = (buffer, channels, suffix) => sharp(buffer, { raw: { width, height, channels } })
-    .webp({ lossless: true, effort: 4 }).toFile(`${output}/${name}-${suffix}.webp`);
+  const write = async (buffer, channels, suffix) => {
+    const encoded = await sharp(buffer, { raw: { width, height, channels } })
+      .webp({ lossless: true, effort: 4 }).toBuffer();
+    await writeFile(`${output}/${name}-${suffix}.webp`, encoded);
+  };
   await Promise.all([write(backing, 4, 'paper-delta'), write(sceneRgb, 3, 'scene-mattes'), write(shore, 3, 'shore-mattes')]);
   console.log(`${key}/${name}`);
 }
