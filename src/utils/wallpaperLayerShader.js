@@ -36,6 +36,8 @@ export const WALLPAPER_LAYERS_GLSL = `
     float paintCoverage = 0.;
     float faceCoverage = 0.;
     float spinCoverage = 1.;
+    float clothCoverage = 1.;
+    float solarCoverage = 1.;
 
     // One composition at every moving pose. Only the sample coordinates
     // change: no flat/layered crossfade, rim lift, or old-position detail.
@@ -74,6 +76,8 @@ export const WALLPAPER_LAYERS_GLSL = `
       float gate = landscape ? readPainting(sceneMatte, gatePoint).g : 0.;
       vec3 shelf = landscape ? readPainting(shoreMatte, cliffPoint).rgb : vec3(0.);
       float cliff = shelf.b;
+      if (terrainMode > .5 && !coast) clothCoverage = cliff;
+      solarCoverage = orbit * (1. - cliff);
       float sun = coast ? readPainting(sceneMatte, valleyPoint).b : 0.;
       if (coast) spinCoverage = 0.;
       float left = landscape ? readPainting(shoreMatte, leftPoint).r : 0.;
@@ -117,6 +121,23 @@ export const WALLPAPER_LAYERS_GLSL = `
       // Reserve one shared coverage budget for the original and extended
       // surfaces. Their overlap must never briefly reveal the backing.
       if (caseFocus > 0.) orbit *= (1. - transfer) / max(.0001, 1. - faceCoverage);
+      bool solarShore = mix(uOutgoingActorMotion[0].x, uIncomingActorMotion[0].x, incoming) > 5.5;
+      if (solarShore && cliff < 1. && orbitPoint.y > .67 && orbitPoint.y < .81) {
+        float hiddenShore = readPainting(shoreMatte, orbitPoint).b;
+        float reveal = max(0., hiddenShore - cliff);
+        if (reveal > 0.) {
+          for (int i = 0; i < 3; i++) {
+            vec4 disk = mix(uOutgoingActorRegions[i], uIncomingActorRegions[i], incoming);
+            vec2 local = (orbitPoint - disk.xy) / disk.zw;
+            float limb = 1. - smoothstep(.95, .997, length(local));
+            if (local.y <= 0. || limb <= 0.) continue;
+            // The original paint ends at the old shoreline. Continue only
+            // the exposed crescent from the visible upper face of each sun.
+            vec2 reflected = disk.xy + vec2(local.x, -local.y) * disk.zw;
+            color = mix(color, readPainting(original, reflected).rgb, reveal * limb);
+          }
+        }
+      }
       color = overRegisteredPaint(color, original, paper, orbitPoint, orbit, deltaEncoding);
       if (sun > 0.) {
         // The sun sits in front of the satellite and behind the ocean.
@@ -159,7 +180,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       actorDepth = mix(actorDepth, 1.18, right);
       actorPoint = point - shift * actorDepth;
     }
-    vec4 animated = paintedScene(original, actorPoint, seal, angle, incoming, registeredSky, smoothstep(0., .18, caseFocus), spinCoverage, coverage);
+    vec4 animated = paintedScene(original, actorPoint, seal, angle, incoming, registeredSky, smoothstep(0., .18, caseFocus), vec3(spinCoverage, clothCoverage, solarCoverage), coverage);
     if (paintCoverage <= 0.) return animated;
     if (!registeredSky) color += (animated.rgb - readPainting(original, actorPoint).rgb) * (1. - faceCoverage);
     coverage = paintCoverage;

@@ -4,11 +4,10 @@ import { caseStudyFaceAsset } from './caseStudyArt.js';
 const SCENES = ['home', 'cores', 'systems', 'chronology', 'field', 'surface'];
 const entry = (key, scene) => {
   const fullPlate = scene === 'home' || scene === 'systems';
-  const masks = `cinematic/wallpaper-v${fullPlate ? 2 : 3}/${key}/${scene}`;
   const paper = `cinematic/wallpaper-v3/${key}/${scene}`;
   return Object.freeze({
-    matte: `${masks}-shore-mattes.webp`,
-    sceneMatte: `${masks}-scene-mattes.webp`,
+    matte: `${paper}-shore-mattes.webp`,
+    sceneMatte: `${paper}-scene-mattes.webp`,
     ...(fullPlate ? { backing: `${paper}-rear-plate.webp` } : { delta: `${paper}-paper-delta.webp` }),
     ...(scene === 'home' ? { sky: `${paper}-clean-sky.webp` } : {}),
     ...(scene === 'surface' ? { water: `${paper}-water-delta.webp` } : {}),

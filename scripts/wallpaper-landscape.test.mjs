@@ -55,15 +55,16 @@ test('the Contact waterline moves with the sea and leaves clean sky behind', () 
   assert.equal(restored[sun], 56, 'The exposed sky must not retain a circular shadow');
 });
 
-test('Field Notes has one landscape plane; Contact registers the shore separately from the sea', async () => {
-  for (const theme of APPEARANCE_IDS) for (const portrait of [false, true]) for (const chapter of ['field', 'surface']) {
+test('Cores, Case Studies, and Field Notes have one landscape plane; Contact registers the shore separately', async () => {
+  for (const theme of APPEARANCE_IDS) for (const portrait of [false, true]) for (const chapter of ['cores', 'systems', 'field', 'surface']) {
     const source = paintedAsset(theme, chapter, { portrait });
     const { matte, sceneMatte, water } = getWallpaperLayers(`/${source}`);
     const [ground, sky] = await Promise.all([load(matte), load(sceneMatte)]);
     const { width, height } = ground.info;
-    const solidGround = Math.floor(height * (chapter === 'field' ? .73 : .64)) * width * 3;
+    const belowHorizon = { cores: .81, systems: .92, field: .73, surface: .64 }[chapter];
+    const solidGround = Math.floor(height * belowHorizon) * width * 3;
     for (let p = 0; p < ground.data.length; p += 3) {
-      if (ground.data[p + 1] || sky.data[p + 1] || (chapter === 'field' && (ground.data[p] || sky.data[p + 2]))) {
+      if (ground.data[p + 1] || sky.data[p + 1] || (chapter !== 'surface' && (ground.data[p] || sky.data[p + 2]))) {
         assert.fail(`Found an unexpected landscape plane: ${source}`);
       }
       if (p >= solidGround && (ground.data[p + 2] !== 255 || sky.data[p] !== 0 || sky.data[p + 2] !== 0)) {
@@ -72,6 +73,22 @@ test('Field Notes has one landscape plane; Contact registers the shore separatel
     }
     assert.equal(ground.data[Math.floor(width / 2) * 3 + 2], 0, source);
     assert(sky.data.some((value, index) => index % 3 === 0 && value > 200), `Missing celestial plane: ${source}`);
+    if (chapter === 'cores') {
+      const suns = portrait ? [[.198, .685], [.501, .657], [.800, .685]]
+        : [[.201, .696], [.503, .680], [.803, .679]];
+      for (const [x, y] of suns) {
+        const p = (Math.round(y * height) * width + Math.round(x * width)) * 3;
+        assert(sky.data[p] > 230 && ground.data[p + 2] === 0, `A solar disk was baked into the landscape: ${source}`);
+      }
+    }
+    if (chapter === 'systems') {
+      const index = (x, y) => (Math.round(y * height) * width + Math.round(x * width)) * 3;
+      const highShore = source.includes('/light/') && !source.includes('/winter/');
+      const tower = portrait ? index(.707, highShore ? .825 : .844) : index(.770, .864);
+      const satellite = portrait ? index(.87, .58) : index(.82, .37);
+      assert(ground.data[tower + 2] > 220 && sky.data[tower] < 35, `Tower and trail must share the landscape: ${source}`);
+      assert(sky.data[satellite] > 225 && ground.data[satellite + 2] === 0, `Satellite must remain independent: ${source}`);
+    }
     if (water) {
       const sun = 3 * (Math.round(height * (portrait ? .576 : .375)) * width + Math.round(width * (portrait ? .680 : .698)));
       assert.equal(sky.data[sun + 2], 255, `Missing intermediate sun plane: ${source}`);

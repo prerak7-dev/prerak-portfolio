@@ -1,9 +1,16 @@
 import { createRequire } from 'node:module';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { registerWallpaperPlates } from './wallpaper-register-plates.mjs';
+import { refineDarkHome } from './wallpaper-dark-home.mjs';
+import { attachHomeCliffFoliage } from './home-wallpaper-foliage.mjs';
+import { registerHomeGateWater } from './home-wallpaper-water.mjs';
+import { registerCaseStudiesForeground } from './case-studies-wallpaper-foreground.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const sharp = require('sharp');
+const homeMode = process.argv.includes('--dark-home') ? 'dark' : process.argv.includes('--light-home') ? 'light' : null;
+const homeOnly = Boolean(homeMode) || process.argv.includes('--home');
+const systemsOnly = process.argv.includes('--systems');
 
 async function register(key, name, dark) {
   const input = `public/cinematic/wallpaper-v2/${key}`;
@@ -21,20 +28,33 @@ async function register(key, name, dark) {
     read('scene-mattes', true), read('shore-mattes', false),
     name === 'home' ? read('clean-sky', false) : null, dark ? read('rear-tone', false) : null,
   ]);
-  const { backing, skyBacking } = registerWallpaperPlates({ paint, rear, scene, shore, sky, tone });
+  const darkHome = name === 'home' && dark;
+  const systems = name === 'systems';
+  const terrainSupport = darkHome ? await refineDarkHome({ sharp, paint, rear, scene, shore, tone, width, height }) : null;
+  if (name === 'home' && !dark) await attachHomeCliffFoliage({ sharp, paint, rear, scene, shore, tone, width, height, daylight: true });
+  if (name === 'home') registerHomeGateWater({ paint, rear, scene, shore, tone, width, height });
+  if (systems) await registerCaseStudiesForeground({ sharp, paint, rear, scene, shore, tone, width, height,
+    spring: key.startsWith('spring/'), light: !dark, highShore: !dark && !key.startsWith('winter/'), });
+  const { backing, skyBacking } = registerWallpaperPlates({ paint, rear, scene, shore, sky, tone, terrainSupport });
   await mkdir(output, { recursive: true });
-  await sharp(backing, { raw: { width, height, channels: 4 } }).webp({ lossless: true, effort: 3 })
-    .toFile(`${output}/${name}-rear-plate.webp`);
-  if (skyBacking) {
-    await sharp(skyBacking, { raw: { width, height, channels: 3 } }).webp({ lossless: true, effort: 3 })
-      .toFile(`${output}/${name}-clean-sky.webp`);
-  }
+  const write = async (suffix, buffer, channels) => {
+    const encoded = await sharp(buffer, { raw: { width, height, channels } }).webp({ lossless: true, effort: 3 }).toBuffer();
+    await writeFile(`${output}/${name}-${suffix}.webp`, encoded);
+  };
+  await Promise.all([
+    write('rear-plate', backing, 4),
+    skyBacking && write('clean-sky', skyBacking, 3),
+    write('scene-mattes', scene, 4),
+    write('shore-mattes', shore, 3),
+  ]);
+  if (homeOnly || systemsOnly) console.log(key);
 }
 
 for (const season of ['default', 'fall', 'spring', 'winter']) {
   for (const mode of ['dark', 'light']) {
+    if (homeMode && mode !== homeMode) continue;
     for (const orientation of ['', '/portrait']) {
-      for (const name of ['home', 'systems']) await register(`${season}/${mode}${orientation}`, name, mode === 'dark');
+      for (const name of homeOnly ? ['home'] : systemsOnly ? ['systems'] : ['home', 'systems']) await register(`${season}/${mode}${orientation}`, name, mode === 'dark');
     }
   }
 }

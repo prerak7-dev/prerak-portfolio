@@ -76,7 +76,6 @@ const INTRO_NARRATION_PARTS = Object.freeze([
   'Full-Stack Engineer,',
   'Wonderer,',
   'Story Teller',
-  'Download resume',
 ]);
 const INTRO_NARRATION_ENTER_SPEEDS = Object.freeze([56, 54, 54, 60, 34, 34, 34, 38, 23]);
 const INTRO_NARRATION_ENTER_PAUSES = Object.freeze([520, 620, 680, 1150, 620, 430, 980, 760, 0]);
@@ -854,14 +853,14 @@ function IntroGateName({ isActive, name }) {
   );
 }
 
-function IntroChapter({ isActive, profile, theme, onEnter, onGuideReady }) {
+function IntroChapter({ isActive, theme, onEnter, onGuideReady }) {
   const compositionRef = useRef(null);
   const compact = useHomeCompositionLayout(compositionRef);
   const copy = INTRO_NARRATION_PARTS;
   useEffect(() => { if (isActive) onGuideReady(); }, [isActive, onGuideReady]);
 
   return (
-    <div ref={compositionRef} data-compact={compact} className={`intro-chapter-content home-composition is-copy-complete is-resume-visible is-resume-complete ${isActive ? 'is-active' : ''}`}>
+    <div ref={compositionRef} data-compact={compact} className={`intro-chapter-content home-composition is-copy-complete ${isActive ? 'is-active' : ''}`}>
       <div className="intro-copy-stage" data-lenis-prevent data-contour-reading tabIndex={0} aria-label="Introduction">
         <div className="intro-role-orbit">
           {copy.slice(4, 7).map(phrase => <p className="intro-role" key={phrase}><ScenicText>{phrase}</ScenicText></p>)}
@@ -870,9 +869,6 @@ function IntroChapter({ isActive, profile, theme, onEnter, onGuideReady }) {
           {copy.slice(0, 4).map((phrase, index) => (
             <p className="intro-coordinate intro-manifesto-line has-copy" key={phrase} style={{ '--manifesto-index': index }}><ScenicText>{phrase}</ScenicText></p>
           ))}
-        </div>
-        <div className="intro-actions">
-          <a className="tracer-action" data-tracer-prop="action" href={profile.resume} download><ScenicText>{copy[7]}</ScenicText></a>
         </div>
       </div>
       <GateSealEntry isActive={isActive} theme={theme} onEnter={onEnter} />
@@ -1393,7 +1389,7 @@ export function SpatialExperience({
   }, [themePromptCompleted]);
 
   const scenes = useMemo(() => [
-    <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} profile={profile} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} onGuideReady={handleIntroGuideReady} />,
+    <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} onGuideReady={handleIntroGuideReady} />,
     <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} onContinue={() => onChapterSelect(2)} />,
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
     null,

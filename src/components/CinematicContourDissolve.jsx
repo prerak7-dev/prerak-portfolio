@@ -189,8 +189,8 @@ const FRAGMENT_SHADER = `
       -sine * offset.x + cosine * offset.y) * bounds.zw;
   }
 
-  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, float spinCoverage, out float actorCoverage) {
-    vec4 original = animatePainting(painting, local, incoming, registeredSky, settledOrbit, spinCoverage, actorCoverage);
+  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float actorCoverage) {
+    vec4 original = animatePainting(painting, local, incoming, registeredSky, settledOrbit, subjectCoverage, actorCoverage);
     if (bounds.z <= 0.0) return original;
     vec2 offset = (local - bounds.xy) / bounds.zw;
     if (max(abs(offset.x), abs(offset.y)) > ${GATE_SEAL_ART_EXTENT}) return original;

@@ -143,7 +143,7 @@ try {
             gl.clear(gl.COLOR_BUFFER_BIT);
             draw(...params);
             let turned;
-            if (window.captureChronology) {
+            if (window.captureActorTurn) {
               const clock = gl.getUniformLocation(program, 'uActorTime');
               const time = gl.getUniform(program, clock);
               gl.uniform1f(clock, time + 10.5);
@@ -153,7 +153,7 @@ try {
               gl.uniform1f(clock, time);
               gl.clear(gl.COLOR_BUFFER_BIT);
               draw(...params);
-              delete window.captureChronology;
+              delete window.captureActorTurn;
             }
             window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned });
             delete window.captureWallpaper;
@@ -166,6 +166,8 @@ try {
       waitUntil: 'domcontentloaded', timeout: 60000,
     });
     await page.waitForFunction(() => document.querySelector('.chapter-rail')?.dataset.entryPhase === 'complete', null, { timeout: 60000 });
+    assert.equal(await page.locator('.home-composition a[download]').count(), 0, 'Home has no separate resume button');
+    assert.equal(await page.getByRole('link', { name: 'Resume', exact: true }).first().isVisible(), true, 'The header resume link remains');
     assert.equal(await page.evaluate(() => window.wallpaperOffset), undefined, 'Reduced motion should not render wallpaper frames');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.waitForFunction(selector => document.querySelector(selector)?.dataset.actorState === 'looping', selector);
@@ -260,7 +262,15 @@ try {
     await page.waitForFunction(() => window.wallpaperOffset?.every(value => value === 0));
     const restored = await page.evaluate(() => new Promise(resolve => { window.captureWallpaper = resolve; }));
     assert.equal(restored.active, restored.neutral, 'At rest the renderer must use the original flat composition');
-    if (process.argv.includes('--dark-seasons')) {
+    const lightSeasons = process.argv.includes('--light-seasons');
+    if (lightSeasons) {
+      await page.getByRole('switch', { name: 'Light appearance' }).click();
+      await page.waitForFunction(selector => document.querySelector(selector)?.dataset.dissolveSource === 'theme', selector);
+      await page.waitForFunction(selector => document.querySelector(selector)?.dataset.actorState === 'looping'
+        && !document.querySelector(selector)?.dataset.dissolveSource, selector);
+    }
+    if (lightSeasons || process.argv.includes('--dark-seasons')) {
+      const mode = lightSeasons ? 'light' : 'dark';
       for (const season of ['Fall', 'Spring', 'Winter']) {
         await page.getByRole('button', { name: season, exact: true }).click();
         await page.waitForFunction(selector => document.querySelector(selector)?.dataset.dissolveSource === 'theme', selector);
@@ -273,11 +283,15 @@ try {
           window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 60, gamma: 18 }));
         });
         await page.waitForFunction(() => window.wallpaperOffset?.[0] > 8);
-        await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-dark.png` });
+        await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-${mode}.png` });
+        if (label === 'desktop') await page.mouse.move(100, 230);
+        else await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 42, gamma: -16 })));
+        await page.waitForFunction(() => window.wallpaperOffset?.[0] < -8);
+        await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-${mode}-opposite.png` });
         await page.waitForFunction(() => window.wallpaperOffset?.every(value => value === 0));
       }
     }
-    if (process.argv.includes('--light-chapters')) {
+    if (!lightSeasons && process.argv.includes('--light-chapters')) {
       await page.getByRole('switch', { name: 'Light appearance' }).click();
       await page.waitForFunction(selector => document.querySelector(selector)?.dataset.dissolveSource === 'theme', selector);
       await page.waitForFunction(selector => document.querySelector(selector)?.dataset.actorState === 'looping'
@@ -305,11 +319,12 @@ try {
         window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 60, gamma: 18 }));
       });
       await page.waitForFunction(() => window.wallpaperOffset?.[0] > 8);
-      const pose = await page.evaluate(chronology => new Promise(resolve => {
+      const pose = await page.evaluate(turn => new Promise(resolve => {
         window.captureWallpaper = resolve;
-        window.captureChronology = chronology;
-      }), scene === 3);
+        window.captureActorTurn = turn;
+      }), scene === 1 || scene === 3);
       assert.notEqual(pose.active, pose.neutral, `${chapter} must respond to wallpaper movement`);
+      if (scene === 1) assert.notEqual(pose.active, pose.turned, 'The Cores suns should keep animating at a fixed offset');
       await page.screenshot({ path: `${output}/${label}-${name}.png` });
       if (scene === 3) {
         const [paint, turned] = await Promise.all([pixels(pose.active), pixels(pose.turned)]);
@@ -318,12 +333,10 @@ try {
         const lowerOffset = lowerHeight * width * 4;
         assert.deepEqual(paint.subarray(lowerOffset), turned.subarray(lowerOffset), 'Foreground must not shimmer as the celestial subjects rotate');
       }
-      if (scene >= 3) {
-        if (label === 'desktop') await page.mouse.move(110, 580);
-        else await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 42, gamma: -16 })));
-        await page.waitForFunction(() => window.wallpaperOffset?.[0] < -8);
-        await page.screenshot({ path: `${output}/${label}-${name}-opposite.png` });
-      }
+      if (label === 'desktop') await page.mouse.move(110, 580);
+      else await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 42, gamma: -16 })));
+      await page.waitForFunction(() => window.wallpaperOffset?.[0] < -8);
+      await page.screenshot({ path: `${output}/${label}-${name}-opposite.png` });
       await page.waitForFunction(() => window.wallpaperOffset?.every(value => value === 0));
       const rest = await page.evaluate(() => new Promise(resolve => { window.captureWallpaper = resolve; }));
       assert.equal(rest.active, rest.neutral, `${chapter} must return to the original composition at rest`);

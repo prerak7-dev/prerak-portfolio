@@ -92,6 +92,11 @@ async function renderChapter(key, name, portrait) {
   const restored = continueWallpaperPaper(paint, guarded, width, height);
   if (horizon) extendHorizonSky(paint, restored, seeds[0], width, height, horizon);
   if (spires) extendSkyBehindSpires(paint, restored, spires, width, height, horizon);
+  if (name === 'cores') {
+    // Nothing below this strip can be exposed by the foreground's travel.
+    const deep = (horizon.horizon.reduce((bottom, y) => Math.max(bottom, y), 0) + Math.round(height * .08)) * width * 3;
+    paint.copy(restored, deep, deep);
+  }
   let water;
   if (contact) {
     extendContactSunSky(paint, restored, seeds[0], width, horizon);

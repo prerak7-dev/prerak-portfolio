@@ -36,7 +36,7 @@ export const PAINTED_SUBJECT_GLSL = `
     return smoothstep(0., .012, min(min(point.x, 1. - point.x), min(point.y, 1. - point.y)));
   }
 
-  vec4 animatePainting(sampler2D painting, vec2 point, float incoming, bool registeredSky, float settledOrbit, float spinCoverage, out float coverage) {
+  vec4 animatePainting(sampler2D painting, vec2 point, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float coverage) {
     vec4 original = readPainting(painting, point);
     vec4 result = original;
     coverage = 0.;
@@ -54,12 +54,13 @@ export const PAINTED_SUBJECT_GLSL = `
       weight *= 1. - smoothstep(edge.x - edge.y, edge.x + edge.y, point.y);
       if (motion.x < .5) weight *= (1. - settledOrbit)
         * paintedBackdropCoverage(point, mix(uOutgoingBackdropClip, uIncomingBackdropClip, incoming));
-      else if (motion.x < 1.5) weight *= spinCoverage;
+      else if (motion.x < 1.5) weight *= subjectCoverage.x;
+      if (motion.x > 5.5) weight *= subjectCoverage.z;
       if (motion.x > 1.5 && motion.x < 2.5) {
         // The trailing hem slopes up toward the left. A rectangular feather
         // also catches the flowers below it, especially in portrait artwork.
         float hem = mix(-.06, .72, smoothstep(-.65, .02, local.x));
-        weight *= (1. - smoothstep(.1, .6, local.x)) * smoothstep(-.95, -.35, local.y)
+        weight *= subjectCoverage.y * (1. - smoothstep(.1, .6, local.x)) * smoothstep(-.95, -.35, local.y)
           * (1. - smoothstep(hem - .12, hem, local.y));
       } else if (motion.x > 3.5 && motion.x < 4.5) weight *= 1. - smoothstep(.5, .98, local.y);
       weight *= insidePainting(point) * uActorStrength;
