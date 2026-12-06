@@ -184,8 +184,8 @@ export function CaseStudyOrbit({ isActive, theme }) {
     onKeyDown={event => { if (event.key === 'Escape' && intent.current !== null) { event.preventDefault(); close(); } }}>
     <div className="case-fallback-moon" aria-hidden="true" style={{ backgroundImage: `url("${base}${caseStudyFaceAsset(theme)}")` }} />
     <div ref={dockRef} className="case-project-dock">
-      <h2>Case Studies</h2>
-      <nav className="case-project-orbits" aria-label="Case studies projects">
+      <h2>Portfolio Projects</h2>
+      <nav className="case-project-orbits" aria-label="Portfolio projects">
         {satellites.map((project, index) => <button key={project.architectureKey} type="button"
           ref={node => { options.current[index] = node; }} aria-pressed={target === index} aria-controls="case-engraving"
           className="case-project-satellite" onClick={event => choose(index, event.detail === 0)}>

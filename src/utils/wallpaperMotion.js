@@ -94,6 +94,7 @@ export function bindWallpaperMotion(window) {
 }
 // CSS-pixel travel for the gate plane, shared by the shader and hit targets.
 export const GATE_WALLPAPER_DEPTH = .46;
+export const WALLPAPER_ORBIT_DEPTH = -.19;
 export const WALLPAPER_REVEAL_START = .12;
 export const WALLPAPER_REVEAL_END = 4.7;
 

@@ -69,7 +69,7 @@ try {
   await page.screenshot({ path: `${output}/home.png` });
   await scrollChapter(1, 'cores');
   await page.screenshot({ path: `${output}/cores.png` });
-  await page.getByRole('tab', { name: 'Case Studies', exact: true }).click();
+  await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapterCopyPhase === 'exiting');
   assert(await page.locator('.scene-cores[aria-hidden="false"]').count());
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapterCopyPhase === 'entering');

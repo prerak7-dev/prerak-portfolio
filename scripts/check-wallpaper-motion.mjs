@@ -297,7 +297,7 @@ try {
       await page.waitForFunction(selector => document.querySelector(selector)?.dataset.actorState === 'looping'
         && !document.querySelector(selector)?.dataset.dissolveSource, selector);
     }
-    for (const [chapter, scene] of [['Cores', 1], ['Case Studies', 2], ['Experience', 3], ['Education', 3], ['Field Notes', 4], ['Contact', 5]]) {
+    for (const [chapter, scene] of [['Cores', 1], ['Portfolio Projects', 2], ['Experience', 3], ['Education', 3], ['Field Notes', 4], ['Contact', 5]]) {
       if (process.argv.includes('--chronology-only') && scene !== 3) continue;
       if (landscapesOnly && scene < 4) continue;
       const name = chapter.toLowerCase().replaceAll(' ', '-');

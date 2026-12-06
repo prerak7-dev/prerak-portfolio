@@ -88,7 +88,7 @@ try {
       requestAnimationFrame(sample);
     });
     await audit(page, 0, `${viewport.width}-home`);
-    for (const [label, id, scene] of [['Cores', 'cores', 1], ['Case Studies', 'projects', 2],
+    for (const [label, id, scene] of [['Cores', 'cores', 1], ['Portfolio Projects', 'projects', 2],
       ['Education', 'education', 3], ['Field Notes', 'personal', 4], ['Contact', 'contact', 5]]) {
       await page.getByRole('tab', { name: label, exact: true, includeHidden: true }).evaluate(node => node.click());
       await settled(page, id); await page.waitForTimeout(180);

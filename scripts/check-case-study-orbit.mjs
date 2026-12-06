@@ -64,14 +64,15 @@ try {
     await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4187/prerak-portfolio/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('.chapter-rail')?.dataset.entryPhase === 'complete', null, { timeout: 60000 });
     if (!reduce) await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.getByRole('tab', { name: 'Case Studies', exact: true }).click();
-    const dock = page.getByRole('navigation', { name: 'Case studies projects' });
+    await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).click();
+    const dock = page.getByRole('navigation', { name: 'Portfolio projects' });
     const pipeline = dock.getByRole('button', { name: 'Aegis Animation Pipeline' });
     const plugin = dock.getByRole('button', { name: 'Aegis Motion Plugin' });
     const telemetry = dock.getByRole('button', { name: 'Aegis Telemetry Analytics Tool' });
     const face = page.locator('#case-engraving');
     await pipeline.waitFor();
     await page.waitForFunction(() => document.querySelector('.archive-viewport.chapter-settled')?.dataset.chapterCopyPhase === 'idle');
+    assert.equal(await page.getByRole('heading', { name: 'Portfolio Projects', exact: true }).count(), 1);
     await page.waitForFunction(() => [...document.querySelectorAll('.case-miniature img')].every(img => img.complete && img.naturalWidth));
     assert.equal(await dock.getByRole('button').count(), 3);
     assert.equal(await face.getAttribute('aria-hidden'), 'true');
@@ -172,7 +173,7 @@ try {
     returned.forEach(([x, y], index) => assert(Math.hypot(x - diagonal[index][0], y - diagonal[index][1]) < 3,
       'Each project moon should return to its exact closed position'));
     await page.getByRole('tab', { name: 'Cores', exact: true }).click();
-    await page.getByRole('heading', { name: 'Three cores.' }).waitFor();
+    await page.getByRole('heading', { name: 'Cores', exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log(`${name}: project flight, passages, latest selection and dismissal passed`);
     await page.close();

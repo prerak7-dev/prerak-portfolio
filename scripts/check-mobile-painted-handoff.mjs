@@ -117,7 +117,7 @@ try {
     const orientation = landscape ? 'landscape' : 'portrait';
     await moving(page, `${orientation}-home`);
     for (const [label, id] of [['Cores', 'cores'], ['Experience', 'professional'], ['Education', 'education'],
-      ['Field Notes', 'personal'], ['Contact', 'contact'], ['Case Studies', 'projects'], ['Home', 'intro']]) {
+      ['Field Notes', 'personal'], ['Contact', 'contact'], ['Portfolio Projects', 'projects'], ['Home', 'intro']]) {
       const tab = page.getByRole('tab', { name: label, exact: true, includeHidden: true });
       for (let step = 0; landscape && await tab.getAttribute('aria-hidden') === 'true' && step < 8; step++) {
         const forward = await tab.evaluate(node => {

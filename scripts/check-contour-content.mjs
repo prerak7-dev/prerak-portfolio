@@ -10,7 +10,7 @@ try {
     await page.goto('http://127.0.0.1:4187/prerak-portfolio/');
     await page.waitForTimeout(10000);
     await page.screenshot({path:`content-home-${width}.png`});
-    for (const label of ['Cores','Case Studies']) {
+    for (const label of ['Cores','Portfolio Projects']) {
       await page.locator('.chapter-rail-list button').filter({hasText:label}).click({force:true});
       await page.waitForTimeout(2000);
       await page.screenshot({path:`content-${label.replace(' ','-')}-${width}.png`});
@@ -19,7 +19,7 @@ try {
         const children=[...n.querySelector('.contour-focus').children].map(c=>c.getBoundingClientRect());
         return {x:r.x,y:r.y,w:r.width,h:r.height,overflow:n.scrollHeight>n.clientHeight+2,bodyOverFooter:children.some(c=>c.bottom>foot.top), bodyHeight:f.height};
       }))});
-      if (width === 390 && label === 'Case Studies') {
+      if (width === 390 && label === 'Portfolio Projects') {
         const overflow = [];
         for (let i=0;i<70;i++) {
           const result = await page.locator('.contour-projects .contour-focus').evaluate(n=>{

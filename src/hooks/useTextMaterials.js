@@ -120,9 +120,10 @@ export function useTextMaterials(ref) {
       layer?.remove(); layer = null;
       savedMasks.forEach((_, node) => releaseTextMask(node, maskOwner));
       savedMasks.clear();
-      for (const [node, layers] of liveArtwork) {
-        for (const layer of layers) {
+      for (const [node, { masks }] of liveArtwork) {
+        for (const [layer, mask] of masks) {
           releaseTextMask(layer, maskOwner);
+          renderer?.releaseMask(mask);
           delete layer.dataset.liveContourRole;
         }
         delete node.dataset.liveContourActive;
@@ -173,13 +174,16 @@ export function useTextMaterials(ref) {
         const incoming = layers.find(layer => layer.dataset.liveContourAppearance === state.toTheme);
         if (![outgoing, incoming].every(layer => layer?.querySelector('img')?.naturalWidth)) continue;
         const rect = node.getBoundingClientRect();
-        const width = outgoing.offsetWidth, height = outgoing.offsetHeight;
+        const { width, height } = layoutBox(outgoing);
         if (!width || !height || !rect.width || !rect.height) continue;
-        liveArtwork.set(node, [outgoing, incoming]);
+        const masks = [];
         for (const [layer, role] of [[outgoing, 'outgoing'], [incoming, 'incoming']]) {
-          claimTextMask(layer, maskOwner, renderer.mask(rect, role, rect.width / width, rect.height / height, 'live-art'));
+          const mask = renderer.mask(rect, role, rect.width / width, rect.height / height, 'live-art');
+          claimTextMask(layer, maskOwner, mask);
+          masks.push([layer, mask]);
           layer.dataset.liveContourRole = role;
         }
+        liveArtwork.set(node, { masks, width, height, follows: node.hasAttribute('data-live-contour-follow') });
         node.dataset.liveContourActive = 'true';
       }
     };
@@ -199,7 +203,14 @@ export function useTextMaterials(ref) {
     }
     const paint = state => {
       renderer.draw(state.progress, 'default', state.kind === 'theme' ? Math.pow(state.progress, 1.2) : state.progress);
-      if (liveArtwork.size) renderer.draw(state.progress, 'live-art');
+      if (liveArtwork.size) {
+        const moving = [...liveArtwork].filter(([, artwork]) => artwork.follows)
+          .map(([node, artwork]) => ({ ...artwork, rect: node.getBoundingClientRect() }));
+        for (const { masks, rect, width, height } of moving) {
+          for (const [, mask] of masks) renderer.followMask(mask, rect, width, height);
+        }
+        renderer.draw(state.progress, 'live-art');
+      }
       root.dataset.textDissolving = state.kind;
     };
     const unsubscribe = subscribeThemeContourTransition(state => {

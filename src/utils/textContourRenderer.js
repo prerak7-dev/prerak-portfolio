@@ -122,6 +122,7 @@ export function createTextContourRenderer() {
   svg.style.cssText = 'position:absolute;pointer-events:none;overflow:hidden';
   const defs = svgElement('defs', {}, svg);
   const channels = new Map();
+  const liveMasks = new Map();
   const channelFunctions = channel => {
     if (!channels.has(channel)) channels.set(channel, ['incoming', 'outgoing'].map((direction, index) => {
       const filter = svgElement('filter', { id: `${prefix}-${channel}-${direction}-filter`, filterUnits: 'objectBoundingBox', primitiveUnits: 'objectBoundingBox', x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' }, defs);
@@ -138,6 +139,7 @@ export function createTextContourRenderer() {
     configure(image, projection, sourceField, width, height) {
       viewport = { width, height };
       defs.querySelectorAll('mask, pattern').forEach(node => node.remove());
+      liveMasks.clear();
       field = bakeField(image, projection, sourceField, width, height);
     },
     draw(progress, channel = 'default', incomingProgress = progress) {
@@ -155,15 +157,35 @@ export function createTextContourRenderer() {
       const width = viewport.width / scaleX;
       const height = viewport.height / scaleY;
       const pattern = svgElement('pattern', { id: `${id}-field`, patternUnits: 'userSpaceOnUse', x: -rect.left / scaleX, y: -rect.top / scaleY, width, height }, defs);
-      svgElement('image', {
+      const image = svgElement('image', {
         href: field, x: 0, y: 0,
         width, height,
         preserveAspectRatio: 'none',
       }, pattern);
       svgElement('rect', { x: -4, y: -4, width: rect.width / scaleX + 8, height: rect.height / scaleY + 8, fill: `url(#${id}-field)`, filter: `url(#${prefix}-${channel}-${direction}-filter)` }, mask);
-      return `url("#${id}")`;
+      const url = `url("#${id}")`;
+      if (channel === 'live-art') liveMasks.set(url, { pattern, image, scaleX, scaleY });
+      return url;
+    },
+    followMask(url, rect, width, height) {
+      const live = liveMasks.get(url);
+      if (!live || !rect.width || !rect.height) return;
+      const scaleX = rect.width / width;
+      const scaleY = rect.height / height;
+      // Keep the field in viewport coordinates while the masked skin moves.
+      live.pattern.setAttribute('x', -rect.left / scaleX);
+      live.pattern.setAttribute('y', -rect.top / scaleY);
+      if (live.scaleX !== scaleX || live.scaleY !== scaleY) {
+        live.scaleX = scaleX;
+        live.scaleY = scaleY;
+        for (const node of [live.pattern, live.image]) {
+          node.setAttribute('width', viewport.width / scaleX);
+          node.setAttribute('height', viewport.height / scaleY);
+        }
+      }
     },
     releaseMask(mask) {
+      liveMasks.delete(mask);
       const id = mask?.match(/#([^"')]+)/)?.[1];
       if (!id?.startsWith(`${prefix}-mask-`)) return;
       defs.querySelector(`#${id}`)?.remove();

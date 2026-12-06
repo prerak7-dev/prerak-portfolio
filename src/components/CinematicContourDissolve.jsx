@@ -30,7 +30,8 @@ import { getPaintedBackdropClip, getPaintedSubjects, MAX_PAINTED_SUBJECTS } from
 import { PAINTED_SUBJECT_GLSL } from '../utils/paintedSubjectShader.js';
 import { discoveryContext, MAX_DISCOVERIES } from '../utils/scenicDiscoveries.js';
 import { scenicDiscoveryField } from '../state/scenicDiscoveryStore.js';
-import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, wallpaperReveal } from '../utils/wallpaperMotion.js';
+import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, WALLPAPER_ORBIT_DEPTH, wallpaperReveal } from '../utils/wallpaperMotion.js';
+import { setCoreSunDisplacement } from '../utils/coreOrbitMatte.js';
 import { setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js';
 import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
@@ -586,6 +587,13 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     };
 
     const wallpaperRoot = canvas.closest('.archive-viewport');
+    const isBootCanvas = className.includes('boot-contour-dissolve');
+    const syncCoreWallpaper = strength => {
+      if (isBootCanvas) return;
+      const offset = material.uniforms.uWallpaperOffset.value;
+      const depth = WALLPAPER_ORBIT_DEPTH * strength * wallpaperReveal(offset.length() * strength);
+      setCoreSunDisplacement(wallpaperRoot, offset.x * depth, offset.y * depth);
+    };
     let gateEntry;
     const syncGateWallpaper = (strength) => {
       if (!gateEntry?.isConnected) gateEntry = wallpaperRoot?.querySelector('.gate-seal-entry');
@@ -598,6 +606,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const clear = (reason = 'idle') => {
       if (gateEntry) syncGateWallpaper(0);
+      syncCoreWallpaper(0);
       canvas.style.visibility = 'hidden';
       canvas.dataset.sealState = reason;
       delete canvas.dataset.sealRendering;
@@ -671,7 +680,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         const { origin } = caseStudyGeometry(width, height, portrait, light);
         const { x: left, y: top, z: spanX, w: spanY } = material.uniforms[side === 'Outgoing' ? 'uProjection' : 'uIncomingProjection'].value;
         const offset = material.uniforms.uWallpaperOffset.value;
-        const drift = -.19 * layerStrength * wallpaperReveal(offset.length() * layerStrength);
+        const drift = WALLPAPER_ORBIT_DEPTH * layerStrength * wallpaperReveal(offset.length() * layerStrength);
         const surface = caseStudySurface(width, height, { left, top, width: spanX, height: spanY },
           portrait, light, focus, offset.x * drift, offset.y * drift);
         if (side === 'Outgoing') caseStudyLens.setSurface(surface);
@@ -719,6 +728,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       setActorProfiles(sceneIndex, image);
       setWallpaperLayers('Incoming', image, false);
       syncGateWallpaper(sceneIndex === 0 ? material.uniforms.uOutgoingLayers.value : 0);
+      syncCoreWallpaper(sceneIndex === 1 ? material.uniforms.uOutgoingLayers.value : 0);
       canvas.style.visibility = 'visible';
       renderer.render(scene, camera);
       trimTextures();
@@ -981,6 +991,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       }
       syncGateWallpaper(outgoingIsHome ? material.uniforms.uOutgoingLayers.value
         : incomingIsHome ? material.uniforms.uIncomingLayers.value : 0);
+      syncCoreWallpaper(outgoingSceneIndex === 1 ? material.uniforms.uOutgoingLayers.value
+        : incomingSceneIndex === 1 ? material.uniforms.uIncomingLayers.value : 0);
       // Authored watercolor plates already contain their final lighting. Match
       // the live DOM's unfiltered art instead of reapplying the legacy grade.
       if ((outgoingIsHome || outgoingImage.src.includes('/painted-v1/')) && outgoingTheme !== 'boot') {
@@ -1107,6 +1119,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       actorAnimation?.dispose();
       wallpaper?.dispose();
       if (gateEntry) syncGateWallpaper(0);
+      syncCoreWallpaper(0);
       unregisterPreparer();
       window.cancelAnimationFrame(frame);
       observer.disconnect();

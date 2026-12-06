@@ -47,7 +47,7 @@ try {
     const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
     for (const item of [layout.identity, layout.actions]) assert.equal(overlap(layout.selector, item), 0, `${width}: selector overlaps a header control ${JSON.stringify(layout)}`);
     await page.screenshot({ path: `tmp/theme-icon-colors/${width}.png` });
-    for (const [label, id] of [['Cores', 'cores'], ['Case Studies', 'projects'], ['Home', 'intro']]) {
+    for (const [label, id] of [['Cores', 'cores'], ['Portfolio Projects', 'projects'], ['Home', 'intro']]) {
       for (let attempt = 0; attempt < 7 && !await page.getByRole('tab', { name: label, exact: true }).count(); attempt++) {
         await page.getByRole('button', { name: id === 'intro' ? 'Previous chapters' : 'Next chapters', exact: true }).click();
         await page.waitForTimeout(180);

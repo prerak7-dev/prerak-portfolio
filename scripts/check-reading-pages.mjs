@@ -59,10 +59,10 @@ try {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'cores' && document.querySelector('.archive-viewport').dataset.chapterCopyPhase === 'idle');
     await checkReader('.contour-cores .contour-reading-list', 'Cores');
-    if (!await page.getByRole('tab', { name: 'Case Studies', exact: true }).count()) {
+    if (!await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).count()) {
       await page.getByRole('button', { name: 'Next chapters', exact: true }).click();
     }
-    await page.getByRole('tab', { name: 'Case Studies', exact: true }).focus();
+    await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'projects' && document.querySelector('.archive-viewport').classList.contains('chapter-settled'));
     for (const project of ['Pipeline', 'Plugin', 'Telemetry']) {

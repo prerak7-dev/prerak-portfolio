@@ -309,11 +309,11 @@ async function checkAllSubjects() {
   const refinementOnly = process.argv.includes('--refinement-only');
   const page = await open('default-light', { width: 1440, height: 900 });
   await measure(page, 0, 'desktop-home');
-  for (const [label, id, scene] of [['Cores', 'cores', 1], ['Case Studies', 'projects', 2],
+  for (const [label, id, scene] of [['Cores', 'cores', 1], ['Portfolio Projects', 'projects', 2],
     ['Education', 'education', 3], ['Field Notes', 'personal', 4], ['Contact', 'contact', 5]]) {
     await chapter(page, label, id); await measure(page, scene, `desktop-${id}`);
   }
-  await chapter(page, 'Case Studies', 'projects');
+  await chapter(page, 'Portfolio Projects', 'projects');
   let lastTime = Number(await page.locator(selector).getAttribute('data-actor-time'));
   for (const [label, theme] of refinementOnly ? [] : [['Fall', 'fall-light'], ['Spring', 'spring-light'], ['Winter', 'winter-light'], ['Monochrome', 'default-light']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -322,13 +322,13 @@ async function checkAllSubjects() {
     await page.mouse.move(4, 300);
     lastTime = await measure(page, 2, theme);
     await chapter(page, 'Cores', 'cores'); await measure(page, 1, `${theme}-cores`);
-    await chapter(page, 'Case Studies', 'projects');
+    await chapter(page, 'Portfolio Projects', 'projects');
     await page.getByRole('switch', { name: 'Light appearance' }).click();
     await page.waitForFunction(theme => document.querySelector('.archive-app').classList.contains(`theme-${theme}`)
       && !document.documentElement.classList.contains('theme-contour-transition-active'), theme.replace('-light', ''), { timeout: 45000 });
     const darkTime = await measure(page, 2, theme.replace('-light', ''));
     await chapter(page, 'Cores', 'cores'); await measure(page, 1, `${theme.replace('-light', '')}-cores`);
-    await chapter(page, 'Case Studies', 'projects');
+    await chapter(page, 'Portfolio Projects', 'projects');
     assert(darkTime > lastTime, 'Appearance changes cannot restart the subject pose');
     await page.getByRole('switch', { name: 'Light appearance' }).click();
     await page.waitForFunction(theme => document.querySelector('.archive-app').classList.contains(`theme-${theme}`)
@@ -338,12 +338,12 @@ async function checkAllSubjects() {
 
   const mobile = await open('spring', { width: 390, height: 844 });
   await measure(mobile, 0, 'portrait-home');
-  for (const [label, id, scene] of [['Cores', 'cores', 1], ['Case Studies', 'projects', 2],
+  for (const [label, id, scene] of [['Cores', 'cores', 1], ['Portfolio Projects', 'projects', 2],
     ['Education', 'education', 3], ['Field Notes', 'personal', 4], ['Contact', 'contact', 5]]) {
     await chapter(mobile, label, id); await measure(mobile, scene, `portrait-${id}`);
   }
   await mobile.setViewportSize({ width: 844, height: 390 });
-  await chapter(mobile, 'Case Studies', 'projects');
+  await chapter(mobile, 'Portfolio Projects', 'projects');
   await measure(mobile, 2, 'mobile-landscape');
   await mobile.emulateMedia({ reducedMotion: 'reduce' });
   await mobile.waitForFunction(() => document.querySelector('.cinematic-environment > .cinematic-contour-dissolve').dataset.actorState === 'reduced-motion');

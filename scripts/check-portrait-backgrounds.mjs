@@ -24,7 +24,7 @@ if (!process.argv.includes('--quick')) {
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = [];
 const missing = [];
-const chapters = ['Home', 'Cores', 'Case Studies', 'Experience', 'Education', 'Field Notes', 'Contact'];
+const chapters = ['Home', 'Cores', 'Portfolio Projects', 'Experience', 'Education', 'Field Notes', 'Contact'];
 const selectors = ['.gateway-sequence-preloads img', '.cores-plate img', '.systems-plate img', '.chronology-plate img', '.chronology-plate img', '.field-plate img', '.surface-plate img'];
 const waitIdle = page => page.waitForFunction(() => {
   const viewport = document.querySelector('.archive-viewport');

@@ -46,7 +46,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.textContentPhase === 'exiting');
     assert.equal(await page.locator('.lore-parchment').getAttribute('aria-hidden'), 'false', 'Lore collapsed before its contour exit');
     await idle(page);
-    await page.getByRole('tab', { name: 'Case Studies', exact: true }).click({ force: true });
+    await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).click({ force: true });
     await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'projects');
     await idle(page);
     const list = page.locator('.contour-projects .contour-reading-list');

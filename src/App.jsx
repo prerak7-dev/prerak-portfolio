@@ -409,7 +409,7 @@ export default function App() {
       preloadImageUrls([
         getChapterCelestialAsset(nextTheme),
         getLoreAvatarState(nextTheme, spatialChapters[activeIndex]?.id).src,
-        ...(sceneIndex === 2 ? [resolveAsset(caseStudyMoonAsset(nextTheme))] : []),
+        ...([1, 2].includes(sceneIndex) ? [resolveAsset(caseStudyMoonAsset(nextTheme))] : []),
       ], 2),
       // Decode the incoming tracer paths before their contour starts revealing.
       loadCinematicGeometryField(getCinematicGeometryAsset(nextTheme, sceneIndex, gatewayFrameIndex)).catch(() => null),

@@ -162,7 +162,7 @@ try {
     await settled(page);
     assert.equal(await page.locator('.contour-cores .contour-record').count(), 3);
     await page.screenshot({ path: `${output}/cores-${width}.png` });
-    const projects = page.getByRole('tab', { name: 'Case Studies', exact: true });
+    const projects = page.getByRole('tab', { name: 'Portfolio Projects', exact: true });
     await projects.focus(); await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'projects');
     await settled(page);

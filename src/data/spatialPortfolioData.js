@@ -28,15 +28,15 @@ export const spatialChapters = [
     index: '01',
     navLabel: 'Cores',
     eyebrow: 'Engineering centers',
-    title: 'Three cores. One connected practice.',
+    title: 'Cores',
     guide: 'They divided the flame so no one could wield it alone. A sound precaution. Leaving the pieces within whispering distance was, perhaps, less wise.',
   },
   {
     id: 'projects',
     index: '02',
-    navLabel: 'Case Studies',
+    navLabel: 'Portfolio Projects',
     eyebrow: 'Engineering systems',
-    title: 'Proof attached to every claim.',
+    title: 'Portfolio Projects',
     guide: 'A borrowed dawn, returned before nightfall. Those were the terms. The borrower has since misplaced several centuries. I suspect the debt has not forgotten him.',
   },
   {

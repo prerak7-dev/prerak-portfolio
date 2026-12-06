@@ -56,7 +56,7 @@ async function measure(page, name) {
   return snapshot;
 }
 async function chapter(page, label, index) {
-  const chapterId = { Home: 'intro', Cores: 'cores', 'Case Studies': 'projects', Experience: 'professional', Education: 'education', 'Field Notes': 'personal', Contact: 'contact' }[label];
+  const chapterId = { Home: 'intro', Cores: 'cores', 'Portfolio Projects': 'projects', Experience: 'professional', Education: 'education', 'Field Notes': 'personal', Contact: 'contact' }[label];
   const tab = page.getByRole('tab', { name: label, exact: true });
   if (await tab.isVisible()) { await tab.focus(); await page.keyboard.press('Enter'); }
   else { await tab.evaluate(node => node.click()); }
@@ -136,7 +136,7 @@ try {
     if (index === 0 || index === 5) {
       if (!phaseOnly) await measureLoop(page, theme, 0);
       let loopTime = 0;
-      for (const [label, sceneIndex] of (phaseOnly ? [] : [['Cores', 1], ['Case Studies', 2], ['Experience', 3], ['Education', 3], ['Field Notes', 4], ['Contact', 5], ['Home', 0]])) {
+      for (const [label, sceneIndex] of (phaseOnly ? [] : [['Cores', 1], ['Portfolio Projects', 2], ['Experience', 3], ['Education', 3], ['Field Notes', 4], ['Contact', 5], ['Home', 0]])) {
         await chapter(page, label, sceneIndex); await measure(page, `${theme}-${label.replaceAll(' ', '-')}`);
         const nextTime = await measureLoop(page, `${theme}-${label.replaceAll(' ', '-')}`, sceneIndex);
         assert(nextTime > loopTime, 'Chapter handoffs must preserve the continuous clock');
@@ -164,7 +164,7 @@ try {
   if (!phaseOnly) {
   const landscape = await open('winter-light', { width: 844, height: 390 });
   await measure(landscape, 'landscape-home');
-  await chapter(landscape, 'Case Studies', 2); await measure(landscape, 'landscape-systems');
+  await chapter(landscape, 'Portfolio Projects', 2); await measure(landscape, 'landscape-systems');
   await landscape.close();
   }
   assert.deepEqual(errors, []);

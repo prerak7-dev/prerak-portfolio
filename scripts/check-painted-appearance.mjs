@@ -20,10 +20,10 @@ try {
       await page.waitForTimeout(2200);
       await page.mouse.move(width / 2, 30);
       await page.screenshot({ path: `painted-home-${name}-${width}.png` });
-      for (const chapter of ['Cores', 'Case Studies', 'Experience', 'Education', 'Field Notes', 'Contact', 'Home']) {
+      for (const chapter of ['Cores', 'Portfolio Projects', 'Experience', 'Education', 'Field Notes', 'Contact', 'Home']) {
         await page.locator('.chapter-rail-list button').filter({ hasText: chapter }).click({ force: true });
         await page.waitForTimeout(650);
-        if (chapter === 'Cores' || chapter === 'Case Studies') {
+        if (chapter === 'Cores' || chapter === 'Portfolio Projects') {
           await page.screenshot({ path: `painted-${chapter.replaceAll(' ', '-')}-${name}-${width}.png` });
         }
       }

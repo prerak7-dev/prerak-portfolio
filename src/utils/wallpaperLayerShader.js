@@ -1,4 +1,4 @@
-import { GATE_WALLPAPER_DEPTH, WALLPAPER_REVEAL_END, WALLPAPER_REVEAL_START } from './wallpaperMotion.js';
+import { GATE_WALLPAPER_DEPTH, WALLPAPER_ORBIT_DEPTH, WALLPAPER_REVEAL_END, WALLPAPER_REVEAL_START } from './wallpaperMotion.js';
 
 export const WALLPAPER_LAYERS_GLSL = `
   vec3 decodeWallpaperPaper(vec3 paper, vec3 source, float deltaEncoding) {
@@ -43,7 +43,7 @@ export const WALLPAPER_LAYERS_GLSL = `
     // change: no flat/layered crossfade, rim lift, or old-position detail.
     if (pose > 0. || registeredSky || caseFocus > 0.) {
       vec2 shift = travel * pose / size;
-      float orbitDepth = registeredSky ? -.12 : -.19;
+      float orbitDepth = registeredSky ? -.12 : ${WALLPAPER_ORBIT_DEPTH};
       vec2 orbitPoint = point - shift * orbitDepth;
       vec2 valleyPoint = point - shift * .14;
       vec2 gatePoint = point - shift * ${GATE_WALLPAPER_DEPTH};

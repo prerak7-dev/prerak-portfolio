@@ -58,7 +58,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width < 1000, hasTouch: width < 1000 });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(url); await idle(page);
-    await page.getByRole('tab', { name: 'Case Studies', exact: true }).focus();
+    await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'projects');
     await idle(page);

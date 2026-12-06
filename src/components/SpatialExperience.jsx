@@ -1390,7 +1390,7 @@ export function SpatialExperience({
 
   const scenes = useMemo(() => [
     <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} onGuideReady={handleIntroGuideReady} />,
-    <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} onContinue={() => onChapterSelect(2)} />,
+    <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} theme={theme} onContinue={() => onChapterSelect(2)} />,
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
     null,
     null,

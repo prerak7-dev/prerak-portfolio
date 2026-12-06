@@ -29,7 +29,7 @@ try {
   assert(Math.abs(drift.tabX - drift.imageX) < 3 && drift.tabX < -15, `Rail detached from live contour: ${JSON.stringify(drift)}`);
   console.log(JSON.stringify({ viewport: [width, height], followsLiveContour: drift }));
   await page.waitForTimeout(200);
-  for (const label of process.argv.includes('--wheel-only') ? [] : ['Cores', 'Case Studies', 'Experience', 'Education', 'Field Notes', 'Contact', 'Home']) {
+  for (const label of process.argv.includes('--wheel-only') ? [] : ['Cores', 'Portfolio Projects', 'Experience', 'Education', 'Field Notes', 'Contact', 'Home']) {
     await page.evaluate(() => {
       window.railFrames = [];
       const sample = time => {

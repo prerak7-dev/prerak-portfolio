@@ -161,7 +161,7 @@ try {
     await page.screenshot({ path: `${output}/${width}-settled.png` });
 
     for (const [label, chapter] of [['Contact', 'contact'], ['Education', 'education'],
-      ['Experience', 'professional'], ['Case Studies', 'projects'], ['Home', 'intro']]) {
+      ['Experience', 'professional'], ['Portfolio Projects', 'projects'], ['Home', 'intro']]) {
       await tab(page, label, chapter); await assertPassage(page, `${width}-${chapter}`);
     }
     console.log(`PASS ${width}x${height}: chapter and theme contours remain opaque and keep delayed live paintings covered.`);

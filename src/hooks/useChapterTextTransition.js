@@ -113,6 +113,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const maskTargets = () => {
       const renderer = rendererRef.current;
       const targets = findTextTargets(root).filter(node => !(identityHandoffRef.current && node.closest('.archive-identity')));
+      targets.push(...root.querySelectorAll('.contour-cores [data-contour-visual]'));
       if (!identityOrigin && identityHandoffRef.current && identity) targets.push(identity);
       for (const node of targets) {
         if ((!copy.initial && node !== identity && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;

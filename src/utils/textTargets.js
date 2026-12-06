@@ -3,6 +3,7 @@ import { TEXT_TARGET_SELECTOR } from '../data/textMaterials.js';
 export function findTextTargets(root) {
   const candidates = [...root.querySelectorAll(TEXT_TARGET_SELECTOR)].filter(node =>
     node.textContent.trim() && !node.matches('.theme-switcher button, .lore-toggle')
+    && !node.closest('[data-contour-visual]')
     && !node.querySelector('img, canvas, svg, button, h1, h2, h3, p, [data-live-contour-art]')
     && !(node.matches('span') && node.querySelector('strong, small'))
     && !node.closest('.cinematic-environment, .spatial-world, [aria-hidden="true"] svg'));

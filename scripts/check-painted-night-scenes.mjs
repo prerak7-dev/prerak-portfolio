@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const sharp = require('sharp');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const chapters = [
-  ['Cores', 'cores'], ['Case Studies', 'systems'], ['Experience', 'chronology'],
+  ['Cores', 'cores'], ['Portfolio Projects', 'systems'], ['Experience', 'chronology'],
   ['Field Notes', 'field'], ['Contact', 'surface'],
 ];
 

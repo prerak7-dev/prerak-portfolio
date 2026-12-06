@@ -92,7 +92,7 @@ try {
   assert(Math.max(...ys) - Math.min(...ys) > 5, 'The authored curve must not flatten into a dock');
   await page.screenshot({ path: `${output}/cores-short-desktop.png` });
 
-  await chapter('Case Studies', 'projects');
+  await chapter('Portfolio Projects', 'projects');
   const overview = await page.locator('.contour-projects .contour-record').first().innerText();
   assert.equal(await page.locator('.contour-projects .contour-record').count(), 1);
   await page.getByRole('button', { name: 'Plugin', exact: true }).click();

@@ -80,7 +80,7 @@ try {
     console.log(`Verified ${season} light/dark brush pigments`);
   }
   assert.equal(pigments.size, 8, 'Each appearance should have its own pigment');
-  await page.getByRole('tab', { name: 'Case Studies', exact: true }).click();
+  await page.getByRole('tab', { name: 'Portfolio Projects', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'projects');
   await idle(page);
   const tabs = page.locator('.archive-viewport .contour-project-tabs button');
