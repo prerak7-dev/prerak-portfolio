@@ -10,6 +10,7 @@ const { chromium, devices } = require('playwright');
 const sharp = require('sharp');
 const output = 'tmp/wallpaper-motion';
 const landscapesOnly = process.argv.includes('--landscapes-only');
+const chapters = process.argv.find(value => value.startsWith('--chapters='))?.slice(11).split(',');
 await mkdir(output, { recursive: true });
 const server = await chromium.launchServer({
   executablePath: process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined,
@@ -212,7 +213,7 @@ try {
       affected[(i >> 2) % width < width / 2 ? 'left' : 'right']++;
     }
     assert(affected.left > 100 && affected.right > 100, JSON.stringify(affected));
-    if (!landscapesOnly) {
+    if (!landscapesOnly && !chapters) {
       const [left, top, spanX, spanY] = result.projection;
       const [viewWidth, viewHeight] = result.viewport;
       const gateX = Math.round(width * (left + spanX * .50) / viewWidth);
@@ -286,6 +287,7 @@ try {
       if (process.argv.includes('--chronology-only') && scene !== 3) continue;
       if (landscapesOnly && scene < 4) continue;
       const name = chapter.toLowerCase().replaceAll(' ', '-');
+      if (chapters && !chapters.includes(name)) continue;
       await page.getByRole('tab', { name: chapter, exact: true }).click();
       await page.waitForFunction(({ selector, scene, name }) => {
         const canvas = document.querySelector(selector);
@@ -293,7 +295,9 @@ try {
         return canvas?.dataset.actorScenes === String(scene) && !canvas.dataset.dissolveSource
           && canvas.dataset.actorState === 'looping' && (!button || button.getAttribute('aria-selected') === 'true');
       }, { selector, scene, name });
-      await page.waitForFunction(delta => window.wallpaperLayers > .99 && window.wallpaperPaperDelta === delta, Number(scene !== 2));
+      await page.waitForFunction(({ delta, terrain }) => window.wallpaperLayers > .99
+        && window.wallpaperPaperDelta === delta && window.wallpaperTerrain === terrain,
+      { delta: Number(scene !== 2), terrain: scene === 5 ? 2 : 0 });
       if (scene === 3) await page.waitForFunction(() => window.wallpaperMoon?.[2] > 0);
       if (label === 'desktop') await page.mouse.move(1120, 330);
       else await page.evaluate(() => {

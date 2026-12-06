@@ -11,6 +11,7 @@ const entry = (key, scene) => {
     sceneMatte: `${masks}-scene-mattes.webp`,
     ...(fullPlate ? { backing: `${paper}-rear-plate.webp` } : { delta: `${paper}-paper-delta.webp` }),
     ...(scene === 'home' ? { sky: `${paper}-clean-sky.webp` } : {}),
+    ...(scene === 'surface' ? { water: `${paper}-water-delta.webp` } : {}),
     ...(scene === 'systems' ? { face: caseStudyFaceAsset(key.replace('/portrait', '').replace('/light', '-light').replace('/dark', '')) } : {}),
   });
 };

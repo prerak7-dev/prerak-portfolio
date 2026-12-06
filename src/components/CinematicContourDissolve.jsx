@@ -189,8 +189,8 @@ const FRAGMENT_SHADER = `
       -sine * offset.x + cosine * offset.y) * bounds.zw;
   }
 
-  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, out float actorCoverage) {
-    vec4 original = animatePainting(painting, local, incoming, registeredSky, settledOrbit, actorCoverage);
+  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, float spinCoverage, out float actorCoverage) {
+    vec4 original = animatePainting(painting, local, incoming, registeredSky, settledOrbit, spinCoverage, actorCoverage);
     if (bounds.z <= 0.0) return original;
     vec2 offset = (local - bounds.xy) / bounds.zw;
     if (max(abs(offset.x), abs(offset.y)) > ${GATE_SEAL_ART_EXTENT}) return original;
@@ -614,11 +614,11 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (!entry) return null;
       if (wallpaperTextures.has(entry)) return wallpaperTextures.get(entry);
       if (!wallpaperRequests.has(entry)) {
-        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face];
+        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water];
         const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
           .then(([backing, matte, sceneMatte, sky]) => {
             if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
-              || (entry.sky && !sky?.naturalWidth)) {
+              || ((entry.sky || entry.water) && !sky?.naturalWidth)) {
               if (!disposed) wallpaperTextures.set(entry, null);
               return null;
             }
@@ -626,8 +626,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
               backing: createTexture(backing, !entry.delta), matte: createTexture(matte),
               paperDelta: Boolean(entry.delta),
               sceneMatte: createTexture(sceneMatte), readyAt: performance.now(),
-              sky: sky ? createTexture(sky, true) : null,
-              terrain: Boolean(entry.sky),
+              sky: sky ? createTexture(sky, !entry.water) : null,
+              terrain: entry.water ? 2 : Number(Boolean(entry.sky)),
               face: Boolean(entry.face && sky?.naturalWidth),
             };
             wallpaperTextures.set(entry, textures);
@@ -649,7 +649,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms[`u${side}Matte`].value = textures?.matte ?? null;
       material.uniforms[`u${side}SceneMatte`].value = textures?.sceneMatte ?? null;
       material.uniforms[`u${side}Sky`].value = textures?.sky ?? null;
-      material.uniforms[`u${side}Terrain`].value = textures?.terrain ? 1 : 0;
+      material.uniforms[`u${side}Terrain`].value = textures?.terrain ?? 0;
       material.uniforms[`u${side}PaperDelta`].value = textures?.paperDelta ? 1 : 0;
       const moon = textures && getWallpaperMoon(image.currentSrc || image.src);
       if (moon) material.uniforms[`u${side}WallpaperMoon`].value.fromArray(moon);

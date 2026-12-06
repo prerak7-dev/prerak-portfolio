@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { CHAPTER_WALLPAPER_GUIDES, UNIFIED_LANDSCAPE_CHAPTERS } from './chapter-wallpaper-guides.mjs';
+import { CHAPTER_WALLPAPER_GUIDES, CHRONOLOGY_SPRING_SHORE, UNIFIED_LANDSCAPE_CHAPTERS } from './chapter-wallpaper-guides.mjs';
 import { continueWallpaperPaper } from './wallpaper-paper-continuation.mjs';
 import { fitPigmentMatte } from './wallpaper-pigment-matte.mjs';
 import { registerWallpaperPlates } from './wallpaper-register-plates.mjs';
-import { extendFieldSky, registerFieldHorizon } from './wallpaper-field-horizon.mjs';
+import { extendContactSunSky, extendContactWaterBehindSun, extendHorizonSky, extendSkyBehindSpires, registerContactWaterline, registerPaintedCrest } from './wallpaper-horizon.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const sharp = require('sharp');
@@ -51,34 +51,61 @@ async function renderChapter(key, name, portrait) {
   const pixels = width * height;
   const raw = { width, height, channels: 1 };
   const gray = buffer => sharp(buffer, { raw });
-  const paths = CHAPTER_WALLPAPER_GUIDES[name][portrait ? 'tall' : 'wide'];
+  const layout = portrait ? 'tall' : 'wide';
+  const chronology = name === 'chronology';
+  const paths = [...CHAPTER_WALLPAPER_GUIDES[name][layout]];
+  if (chronology && key.startsWith('spring/')) paths[4] = CHRONOLOGY_SPRING_SHORE[layout];
   const viewBox = portrait ? '225 450' : '500 281';
-  const seeds = await Promise.all(paths.map(path => sharp(Buffer.from(
+  const seeds = await Promise.all(paths.map((path, index) => sharp(Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${viewBox}" preserveAspectRatio="none">
-      <rect width="100%" height="100%" fill="black"/><path fill="white" d="${path}"/>
+      <rect width="100%" height="100%" fill="black"/><path fill="white" ${chronology && index === 3 ? 'stroke="white" stroke-width=".65" stroke-linejoin="round"' : ''} d="${path}"/>
     </svg>`,
-  )).removeAlpha().greyscale().blur(2).raw().toBuffer()));
+  )).removeAlpha().greyscale().blur(chronology && index === 3 ? .9 : 2).raw().toBuffer()));
   const unified = UNIFIED_LANDSCAPE_CHAPTERS.has(name);
-  const fieldHorizon = name === 'field' ? registerFieldHorizon(paint, seeds[2], width, height) : null;
-  if (fieldHorizon) seeds[2] = fieldHorizon.matte;
+  const contact = name === 'surface';
+  const horizon = contact ? registerContactWaterline(paint, width, height, portrait)
+    : unified ? registerPaintedCrest(paint, seeds[2], width, height) : null;
+  const shoreline = contact ? registerPaintedCrest(paint, seeds[3], width, height) : null;
+  const spires = chronology ? seeds[3] : null;
+  if (horizon) seeds[2] = horizon.matte;
+  if (shoreline) seeds[3] = shoreline.matte;
+  if (chronology) {
+    for (let p = 0; p < pixels; p++) seeds[2][p] = Math.max(seeds[2][p], seeds[3][p], seeds[4][p]);
+    seeds[3] = Buffer.alloc(pixels);
+    seeds[4].fill(0);
+  }
+  const solar = horizon?.sun?.matte;
   if (unified) {
     // Do not retain a copy of the landscape in the celestial matte where
     // its silhouette touches the horizon.
-    for (let p = 0; p < pixels; p++) seeds[0][p] = Math.min(seeds[0][p], 255 - seeds[2][p]);
+    for (let p = 0; p < pixels; p++) seeds[0][p] = Math.min(seeds[0][p], 255 - Math.max(seeds[2][p], solar?.[p] ?? 0));
   }
-  const lunar = name === 'chronology' ? fitMoonRim(paint, width, height, portrait) : null;
-  const moon = lunar?.mask;
+  const lunar = chronology ? fitMoonRim(paint, width, height, portrait) : null;
+  const moon = lunar?.mask ?? solar;
   if (lunar) { moonRegistry[key] = lunar.region; wroteMoon = true; }
   const excluded = Buffer.alloc(pixels);
   for (let p = 0; p < pixels; p++) excluded[p] = Math.max(moon?.[p] ?? 0, ...seeds.map(seed => seed[p]));
   // Extend past the drawn edge so a few original brush flecks cannot leak
   // into the rear plate. Only the strip exposed by parallax is ever visible.
-  const guarded = await gray(excluded).threshold(18).erode(9).greyscale().raw().toBuffer();
+  const guard = seed => gray(seed).threshold(18).erode(9).greyscale().raw().toBuffer();
+  const guarded = await guard(excluded);
   const restored = continueWallpaperPaper(paint, guarded, width, height);
-  if (fieldHorizon) extendFieldSky(paint, restored, seeds[0], width, height, fieldHorizon);
+  if (horizon) extendHorizonSky(paint, restored, seeds[0], width, height, horizon);
+  if (spires) extendSkyBehindSpires(paint, restored, spires, width, height, horizon);
+  let water;
+  if (contact) {
+    extendContactSunSky(paint, restored, seeds[0], width, horizon);
+    const shoreExclusion = Buffer.from(seeds[3].map((coverage, p) => Math.max(coverage, seeds[4][p])));
+    water = continueWallpaperPaper(paint, await guard(shoreExclusion), width, height);
+    extendContactWaterBehindSun(paint, water, width, horizon);
+    // The ocean remains opaque below the reveal strip, so no sky pixels
+    // are sampled deeper in the frame.
+    const deepWater = (horizon.horizon[0] + Math.round(height * .08)) * width * 3;
+    paint.copy(restored, deepWater, deepWater);
+  }
   const layers = [];
   for (const [index, seed] of seeds.entries()) {
-    if (!paths[index] || (fieldHorizon && index === 2)) { layers.push(seed); continue; }
+    if (!paths[index] || (horizon && index === 2) || ((contact || chronology) && index >= 3)) { layers.push(seed); continue; }
     const [core, support] = await Promise.all([
       gray(seed).threshold(246).dilate(3).greyscale().raw().toBuffer(),
       gray(seed).blur(3).greyscale().raw().toBuffer(),
@@ -98,14 +125,25 @@ async function renderChapter(key, name, portrait) {
   const scene = Buffer.alloc(pixels * 4);
   const shore = Buffer.alloc(pixels * 3);
   const rear = Buffer.alloc(pixels * 4);
+  const waterRear = contact ? Buffer.alloc(pixels * 4, 255) : null;
+  const foreground = contact ? Buffer.alloc(pixels * 3) : null;
   for (let p = 0; p < pixels; p++) {
     const i = p * 3, j = p * 4;
-    scene[j] = unified ? Math.min(layers[0][p], 255 - layers[2][p]) : layers[0][p];
+    scene[j] = unified ? Math.min(layers[0][p], 255 - Math.max(layers[2][p], solar?.[p] ?? 0)) : layers[0][p];
     scene[j + 1] = layers[1][p]; scene[j + 2] = moon?.[p] ?? 0; scene[j + 3] = 255;
     shore[i] = layers[3][p]; shore[i + 1] = layers[4][p]; shore[i + 2] = layers[2][p];
+    if (contact) {
+      // The beacon and both banks belong to one connected foreground.
+      shore[i] = Math.max(layers[3][p], layers[4][p]);
+      foreground[i] = Math.max(shore[i], solar[p]);
+      shore[i + 1] = 0;
+      for (let c = 0; c < 3; c++) waterRear[j + c] = water[i + c];
+    }
     rear[j] = restored[i]; rear[j + 1] = restored[i + 1]; rear[j + 2] = restored[i + 2]; rear[j + 3] = 255;
   }
   const { backing } = registerWallpaperPlates({ paint, rear, scene, shore, delta: true });
+  const waterBacking = contact ? registerWallpaperPlates({ paint, rear: waterRear,
+    scene: Buffer.alloc(pixels * 4, 0), shore: foreground, delta: true }).backing : null;
   const sceneRgb = Buffer.alloc(pixels * 3);
   for (let p = 0; p < pixels; p++) {
     const i = p * 3, j = p * 4;
@@ -117,7 +155,8 @@ async function renderChapter(key, name, portrait) {
       .webp({ lossless: true, effort: 4 }).toBuffer();
     await writeFile(`${output}/${name}-${suffix}.webp`, encoded);
   };
-  await Promise.all([write(backing, 4, 'paper-delta'), write(sceneRgb, 3, 'scene-mattes'), write(shore, 3, 'shore-mattes')]);
+  await Promise.all([write(backing, 4, 'paper-delta'), write(sceneRgb, 3, 'scene-mattes'), write(shore, 3, 'shore-mattes'),
+    waterBacking && write(waterBacking, 4, 'water-delta')]);
   console.log(`${key}/${name}`);
 }
 

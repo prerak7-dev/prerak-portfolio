@@ -9,7 +9,7 @@ const sharp = require('sharp');
 const read = async path => sharp(await readFile(new URL(`../public/${path}`, import.meta.url)))
   .removeAlpha().raw().toBuffer({ resolveWithObject: true });
 
-test('every chronology painting has one registered lunar disk and one unstacked foreground', async () => {
+test('every chronology painting has one registered lunar disk and one full landscape foreground', async () => {
   for (const season of ['default', 'fall', 'spring', 'winter']) {
     for (const mode of ['dark', 'light']) {
       for (const suffix of ['', '/portrait']) {
@@ -23,9 +23,17 @@ test('every chronology painting has one registered lunar disk and one unstacked 
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           assert.equal(scene.data[i(cx + dx * rx * 1.14, cy + dy * ry * 1.14) + 2], 0, source);
         }
+        for (const [x, y] of suffix ? [[.232, .825], [.523, .831], [.791, .835]]
+          : [[.2545, .800], [.540, .836], [.785, .847]]) {
+          assert(shore.data[i(x, y) + 2] > 200, `A spire must move with its reflection: ${source}`);
+        }
+        const openWater = i(0, suffix ? .88 : .90);
         for (let p = 0; p < scene.data.length; p += 3) {
           assert(scene.data[p + 1] === 0 && shore.data[p] === 0 && shore.data[p + 1] === 0,
-            `Only the connected foreground rock plane should move below the horizon: ${source}`);
+            `Everything below the horizon must share one depth: ${source}`);
+          if (p >= openWater && (shore.data[p + 2] !== 255 || scene.data[p] !== 0 || scene.data[p + 2] !== 0)) {
+            assert.fail(`The foreground must include all water and terrain: ${source}`);
+          }
         }
       }
     }

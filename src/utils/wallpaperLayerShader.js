@@ -24,7 +24,7 @@ export const WALLPAPER_LAYERS_GLSL = `
   vec4 composeWallpaperLayers(
     sampler2D original, sampler2D paper, sampler2D shoreMatte, sampler2D sceneMatte, sampler2D sky,
     vec2 point, vec2 size, vec4 seal, float angle, float incoming,
-    float enabled, float terrainEnabled, float deltaEncoding, vec4 moonRegion,
+    float enabled, float terrainMode, float deltaEncoding, vec4 moonRegion,
     vec4 caseOrigin, vec4 caseDestination, float caseLight, float caseFocus, out float coverage
   ) {
     vec2 travel = uWallpaperOffset * enabled;
@@ -32,8 +32,10 @@ export const WALLPAPER_LAYERS_GLSL = `
     vec2 actorPoint = point;
     vec3 color = vec3(0.);
     bool registeredSky = moonRegion.z > 0.;
+    bool coast = terrainMode > 1.5;
     float paintCoverage = 0.;
     float faceCoverage = 0.;
+    float spinCoverage = 1.;
 
     // One composition at every moving pose. Only the sample coordinates
     // change: no flat/layered crossfade, rim lift, or old-position detail.
@@ -70,14 +72,17 @@ export const WALLPAPER_LAYERS_GLSL = `
       }
       bool landscape = pose > 0. || caseFocus > 0.;
       float gate = landscape ? readPainting(sceneMatte, gatePoint).g : 0.;
-      float cliff = landscape ? readPainting(shoreMatte, cliffPoint).b : 0.;
+      vec3 shelf = landscape ? readPainting(shoreMatte, cliffPoint).rgb : vec3(0.);
+      float cliff = shelf.b;
+      float sun = coast ? readPainting(sceneMatte, valleyPoint).b : 0.;
+      if (coast) spinCoverage = 0.;
       float left = landscape ? readPainting(shoreMatte, leftPoint).r : 0.;
       float right = landscape ? readPainting(shoreMatte, rightPoint).g : 0.;
       float terrain = 0.;
       paintCoverage = pose > 0. || caseFocus > 0. ? 1. : orbit;
       color = readPainting(paper, point).rgb;
       if (deltaEncoding > .5) color = decodeWallpaperPaper(color, readPainting(original, point).rgb, deltaEncoding);
-      if (terrainEnabled > .5) {
+      if (terrainMode > .5 && !coast) {
         terrain = readPainting(sceneMatte, valleyPoint).b;
         if (terrain >= 1.) color = readPainting(paper, valleyPoint).rgb;
         else {
@@ -113,9 +118,28 @@ export const WALLPAPER_LAYERS_GLSL = `
       // surfaces. Their overlap must never briefly reveal the backing.
       if (caseFocus > 0.) orbit *= (1. - transfer) / max(.0001, 1. - faceCoverage);
       color = overRegisteredPaint(color, original, paper, orbitPoint, orbit, deltaEncoding);
+      if (sun > 0.) {
+        // The sun sits in front of the satellite and behind the ocean.
+        // Turn only the pigment inside its fixed, registered silhouette.
+        color = overRegisteredPaint(color, original, paper, valleyPoint, sun, deltaEncoding);
+        vec4 disk = mix(uOutgoingActorRegions[1], uIncomingActorRegions[1], incoming);
+        vec2 local = (valleyPoint - disk.xy) / disk.zw;
+        float phase = uActorTime * mix(uOutgoingActorMotion[1].y, uIncomingActorMotion[1].y, incoming);
+        vec2 turned = disk.xy + rotatePaint(local, phase) * disk.zw;
+        float pigment = (1. - smoothstep(.76, .97, length(local))) * uActorStrength;
+        pigment *= smoothstep(.35, .98, readPainting(sceneMatte, turned).b);
+        color += (readPainting(original, turned).rgb - readPainting(original, valleyPoint).rgb) * pigment * sun;
+      }
       color = overRegisteredPaint(color, original, paper, gatePoint, gate, deltaEncoding);
-      color = overRegisteredPaint(color, original, paper, cliffPoint, cliff, deltaEncoding);
-      color = overRegisteredPaint(color, original, paper, leftPoint, left, deltaEncoding);
+      if (coast && cliff > 0. && (shelf.r > 0. || readPainting(sceneMatte, cliffPoint).b > 0.)) {
+        // Remove the shore and sun from samples taken at the water's depth.
+        vec3 clearWater = decodeWallpaperPaper(readPainting(sky, cliffPoint).rgb, readPainting(original, cliffPoint).rgb, 1.);
+        color = mix(color, clearWater, cliff);
+      } else {
+        color = overRegisteredPaint(color, original, paper, cliffPoint, cliff, deltaEncoding);
+      }
+      if (coast) color = overRegisteredPaint(color, original, sky, leftPoint, left, 1.);
+      else color = overRegisteredPaint(color, original, paper, leftPoint, left, deltaEncoding);
       color = overRegisteredPaint(color, original, paper, rightPoint, right, deltaEncoding);
       if (caseFocus > 0.) {
         // The opened archival face is now in front of the distant shore.
@@ -128,13 +152,14 @@ export const WALLPAPER_LAYERS_GLSL = `
       float gateDepth = ${GATE_WALLPAPER_DEPTH};
       float actorDepth = mix(0., .14, terrain);
       actorDepth = mix(actorDepth, orbitDepth, orbit);
+      actorDepth = mix(actorDepth, .14, sun);
       actorDepth = mix(actorDepth, gateDepth, gate);
       actorDepth = mix(actorDepth, .74, cliff);
       actorDepth = mix(actorDepth, 1.03, left);
       actorDepth = mix(actorDepth, 1.18, right);
       actorPoint = point - shift * actorDepth;
     }
-    vec4 animated = paintedScene(original, actorPoint, seal, angle, incoming, registeredSky, smoothstep(0., .18, caseFocus), coverage);
+    vec4 animated = paintedScene(original, actorPoint, seal, angle, incoming, registeredSky, smoothstep(0., .18, caseFocus), spinCoverage, coverage);
     if (paintCoverage <= 0.) return animated;
     if (!registeredSky) color += (animated.rgb - readPainting(original, actorPoint).rgb) * (1. - faceCoverage);
     coverage = paintCoverage;
