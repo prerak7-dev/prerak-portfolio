@@ -62,7 +62,7 @@ try {
     mask: getComputedStyle(node).maskImage,
   }));
   const before = await read();
-  assert(before.background.includes('cross-fade'), 'Browser-native wash blending is active');
+  assert(before.background.includes('radial-gradient'), 'Browser-native mist blending is active');
   const move = (left, scrolling = false) => page.evaluate(({ left, scrolling }) => {
     const root = document.querySelector('.archive-viewport');
     document.querySelector('#adaptive-motion-probe').style.left = `${left}px`;

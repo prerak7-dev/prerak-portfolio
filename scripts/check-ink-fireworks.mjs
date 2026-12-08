@@ -118,7 +118,7 @@ try {
   }
 
   const reduced = await open('winter-light');
-  await reduced.getByRole('button', { name: 'Open Sesame?', exact: true }).click();
+  await reduced.getByRole('button', { name: /^Open gate to Cores/ }).click();
   await reduced.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'cores');
   await finish(reduced);
   assert.deepEqual(atlasRequests, [], 'Removed fireworks must not download their sprite sheet');

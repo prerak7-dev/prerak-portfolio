@@ -96,7 +96,7 @@ export const LivingPigmentField = memo(function LivingPigmentField({ theme, read
       entranceAt ??= time;
       const portrait = usesPortraitArtwork();
       const layers = resolvePigmentPassage(latest.current.theme, motion, transition, seal);
-      if (!layers.length) { hide('loading'); return; }
+      if (!layers.length) { hide(seal.dissolving && !transition.active ? 'seal-mist' : 'loading'); return; }
       const prepared = layers.map(layer => {
         const { key, resource } = request(layer.theme, layer.sceneIndex, portrait);
         let pose = projection(layer.sceneIndex);

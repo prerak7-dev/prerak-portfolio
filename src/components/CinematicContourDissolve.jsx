@@ -31,7 +31,6 @@ import { PAINTED_SUBJECT_GLSL } from '../utils/paintedSubjectShader.js';
 import { discoveryContext, MAX_DISCOVERIES } from '../utils/scenicDiscoveries.js';
 import { scenicDiscoveryField } from '../state/scenicDiscoveryStore.js';
 import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, WALLPAPER_ORBIT_DEPTH, wallpaperReveal } from '../utils/wallpaperMotion.js';
-import { setCoreSunDisplacement } from '../utils/coreOrbitMatte.js';
 import { setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js';
 import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
@@ -49,7 +48,7 @@ const MAX_GEOMETRY_TEXTURES = 12;
 const DISSOLVE_ENTRY_RAMP = 0.1;
 const DISSOLVE_EXIT_RAMP = 0.08;
 // The gate already owns the opening and closing choreography. Restrict the
-// watercolor pass to its central handoff so it reads as pigment moving through
+// mist pass to its central handoff so it reads as vapor moving through
 // the threshold rather than a second transition competing with the doors.
 const SCENE_PROJECTION_SELECTORS = Object.freeze([
   '.gateway-sequence-preloads img[data-frame-index="0"]',
@@ -197,20 +196,12 @@ const FRAGMENT_SHADER = `
     if (max(abs(offset.x), abs(offset.y)) > ${GATE_SEAL_ART_EXTENT}) return original;
     vec2 turned = turnedSeal(local, bounds, angle);
     vec2 turnedOffset = (turned - bounds.xy) / bounds.zw;
-    float coverage = sealShapeCoverage(turnedOffset);
-    float clean = max(0., sealFootprintCoverage(offset) - sealCircleCoverage(offset));
-    if (max(coverage, clean) <= 0.) return original;
-    vec2 repairOffset = abs(offset.y) > abs(offset.x) ? vec2(bounds.z * .28, 0.) : vec2(0., bounds.w * .28);
-    vec4 left = texture2D(painting, vec2(local.x - repairOffset.x, 1. - local.y + repairOffset.y));
-    vec4 right = texture2D(painting, vec2(local.x + repairOffset.x, 1. - local.y - repairOffset.y));
-    vec4 backing = mix(original, (left + right) * .5, clean);
+    float coverage = sealCircleCoverage(turnedOffset);
+    if (coverage <= 0.) return original;
     vec4 carving = texture2D(painting, vec2(turned.x, 1. - turned.y));
-    vec2 mirrored = bounds.xy + vec2(turnedOffset.x, -turnedOffset.y) * bounds.zw;
-    vec4 upperTip = texture2D(painting, vec2(mirrored.x, 1. - mirrored.y));
-    carving = mix(carving, upperTip, sealTipMirrorWeight(turnedOffset));
     float reliefLight = 1. - abs(sin(angle)) * .04 * clamp(.5 + (offset.x + offset.y) / ${4 * GATE_SEAL_ART_EXTENT}, 0., 1.);
     carving.rgb = cssSpaceToLinear(linearToCssSpace(carving.rgb) * reliefLight);
-    return mix(backing, carving, coverage);
+    return mix(original, carving, coverage);
   }
 
   ${WALLPAPER_LAYERS_GLSL}
@@ -279,9 +270,8 @@ const FRAGMENT_SHADER = `
     float composedLuminance = dot(composed, vec3(0.2126, 0.7152, 0.0722));
     float pigmentLuminance = max(0.08, dot(uPigment, vec3(0.2126, 0.7152, 0.0722)));
     vec3 luminousPigment = uPigment * (composedLuminance / pigmentLuminance);
-    float edgeDeposit = wetEdge * edgePresence * (0.28 + paperFiber * 0.72);
-    composed = mix(composed, luminousPigment, edgeDeposit * 0.045);
-    composed += vec3(edgeDeposit * (0.004 + brokenWash * 0.008));
+    vec3 atmosphere = mix(vec3(composedLuminance + .11), luminousPigment + .065, .45);
+    composed = mix(composed, atmosphere, mistEdge * .27);
     // Touch scrolling can rest a fraction of a pixel from a chapter boundary.
     // Fade the contour cover there, never the subjects' continuous animation.
     float actorCoverage = (outgoingActorCoverage * sceneWeight
@@ -588,11 +578,15 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const wallpaperRoot = canvas.closest('.archive-viewport');
     const isBootCanvas = className.includes('boot-contour-dissolve');
+    let coreAtlas;
     const syncCoreWallpaper = strength => {
       if (isBootCanvas) return;
+      if (!coreAtlas?.isConnected) coreAtlas = wallpaperRoot?.querySelector('.core-atlas');
+      if (!coreAtlas) return;
       const offset = material.uniforms.uWallpaperOffset.value;
-      const depth = WALLPAPER_ORBIT_DEPTH * strength * wallpaperReveal(offset.length() * strength);
-      setCoreSunDisplacement(wallpaperRoot, offset.x * depth, offset.y * depth);
+      const depth = .92 * strength * wallpaperReveal(offset.length() * strength);
+      setCachedStyleProperty(coreAtlas, '--atlas-depth-x', `${(offset.x * depth).toFixed(2)}px`);
+      setCachedStyleProperty(coreAtlas, '--atlas-depth-y', `${(offset.y * depth).toFixed(2)}px`);
     };
     let gateEntry;
     const syncGateWallpaper = (strength) => {

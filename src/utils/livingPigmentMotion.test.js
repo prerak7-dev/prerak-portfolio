@@ -107,12 +107,13 @@ test('chapter and theme dissolves retain their actual from/to identities rather 
   assert.deepEqual(resolvePigmentPassage('default', {}, { active: true, fromTheme: 'boot' }), []);
 });
 
-test('the gate preview and its committed handoff share progress, while a cancelled hold returns Home', () => {
+test('the gate preview is mist-only, while a committed chapter still uses its authored motion', () => {
   const motion = { scenePosition: 0 };
   const preview = resolvePigmentPassage('spring', motion, { active: false }, { theme: 'spring', dissolving: true, angle: 180 });
   const chapter = resolvePigmentPassage('spring', motion, { active: true,
     fromTheme: 'spring', toTheme: 'spring', sceneIndex: 0, targetSceneIndex: 1, progress: .58 });
-  assert.deepEqual(preview, chapter);
+  assert.deepEqual(preview, []);
+  assert.equal(chapter[1].progress, .58);
   assert.equal(resolvePigmentPassage('spring', motion, { active: false }, { theme: 'spring', dissolving: false, angle: 90 }).length, 1);
   assert.equal(resolvePigmentPassage('spring', motion, { active: false }, { theme: 'spring', dissolving: false, angle: 0 })[0].sceneIndex, 0);
 });

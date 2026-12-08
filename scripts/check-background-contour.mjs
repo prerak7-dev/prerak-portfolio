@@ -74,7 +74,7 @@ async function tab(page, label, chapter) {
 async function selectTab(page, label) {
   const tab = page.getByRole('tab', { name: label, exact: true, includeHidden: true });
   if (await tab.isVisible() && await tab.getAttribute('aria-hidden') !== 'true') {
-    await tab.focus(); await page.keyboard.press('Enter');
+    await tab.click();
   } else await tab.evaluate(node => node.click());
 }
 

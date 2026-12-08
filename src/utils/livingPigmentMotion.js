@@ -1,6 +1,5 @@
 import { getCinematicAtmosphereTransition } from '../data/cinematicSceneTimeline.js';
 import { getPigmentLandmarks, getPigmentSubjects } from '../data/livingPigmentArt.js';
-import { gateSealDissolveProgress } from './gateSealMotion.js';
 
 export const MAX_PIGMENT_QUIET_RECTS = 32;
 export const PIGMENT_DESKTOP_COUNT = 5200;
@@ -65,9 +64,8 @@ export function resolvePigmentPassage(theme, motion, transition, seal) {
     return pair(transition.sceneIndex, transition.targetSceneIndex ?? transition.sceneIndex,
       transition.progress, transition.fromTheme, transition.toTheme);
   }
-  if (motion.scenePosition < .00001 && seal?.dissolving && seal.theme === theme && seal.angle > .00001) {
-    return pair(0, 1, gateSealDissolveProgress(seal.angle));
-  }
+  // The gate preview is mist-only; don't draw either bank of point sprites.
+  if (motion.scenePosition < .00001 && seal?.dissolving && seal.theme === theme && seal.angle > .00001) return [];
   const { fromIndex, toIndex, mix } = getCinematicAtmosphereTransition(motion.scenePosition);
   if (mix <= .00001 || fromIndex === toIndex) return staticScene(fromIndex);
   if (mix >= .99999) return staticScene(toIndex);

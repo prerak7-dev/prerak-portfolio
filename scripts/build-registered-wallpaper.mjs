@@ -5,12 +5,14 @@ import { refineDarkHome } from './wallpaper-dark-home.mjs';
 import { attachHomeCliffFoliage } from './home-wallpaper-foliage.mjs';
 import { registerHomeGateWater } from './home-wallpaper-water.mjs';
 import { registerCaseStudiesForeground } from './case-studies-wallpaper-foreground.mjs';
+import { registerHomeAtmosphere, registerHomeCanopy } from './home-wallpaper-depth.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const sharp = require('sharp');
 const homeMode = process.argv.includes('--dark-home') ? 'dark' : process.argv.includes('--light-home') ? 'light' : null;
 const homeOnly = Boolean(homeMode) || process.argv.includes('--home');
 const systemsOnly = process.argv.includes('--systems');
+const seasonOnly = process.argv.find(arg => arg.startsWith('--season='))?.slice(9);
 
 async function register(key, name, dark) {
   const input = `public/cinematic/wallpaper-v2/${key}`;
@@ -30,9 +32,13 @@ async function register(key, name, dark) {
   ]);
   const darkHome = name === 'home' && dark;
   const systems = name === 'systems';
-  const terrainSupport = darkHome ? await refineDarkHome({ sharp, paint, rear, scene, shore, tone, width, height }) : null;
+  let terrainSupport = darkHome ? await refineDarkHome({ sharp, paint, rear, scene, shore, tone, width, height }) : null;
   if (name === 'home' && !dark) await attachHomeCliffFoliage({ sharp, paint, rear, scene, shore, tone, width, height, daylight: true });
-  if (name === 'home') registerHomeGateWater({ paint, rear, scene, shore, tone, width, height });
+  if (name === 'home') {
+    registerHomeGateWater({ paint, rear, scene, shore, tone, width, height });
+    terrainSupport = await registerHomeAtmosphere({ sharp, paint, rear, scene, shore, tone, terrainSupport, width, height });
+    await registerHomeCanopy({ sharp, paint, rear, scene, shore, sky, tone, width, height });
+  }
   if (systems) await registerCaseStudiesForeground({ sharp, paint, rear, scene, shore, tone, width, height,
     spring: key.startsWith('spring/'), light: !dark, highShore: !dark && !key.startsWith('winter/'), });
   const { backing, skyBacking } = registerWallpaperPlates({ paint, rear, scene, shore, sky, tone, terrainSupport });
@@ -51,6 +57,7 @@ async function register(key, name, dark) {
 }
 
 for (const season of ['default', 'fall', 'spring', 'winter']) {
+  if (seasonOnly && seasonOnly !== season) continue;
   for (const mode of ['dark', 'light']) {
     if (homeMode && mode !== homeMode) continue;
     for (const orientation of ['', '/portrait']) {

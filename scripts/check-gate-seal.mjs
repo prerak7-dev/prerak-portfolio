@@ -65,7 +65,7 @@ const checkRestingStart = async page => {
   assert(samples.every(sample => sample.rendering), 'The complete native seal is ready while initially at rest');
   assert(samples.some(sample => sample.angle === 0), 'The seal starts exactly at rest');
   assert(samples.at(-1).angle > .75, `The complete painted object advances on every frame ${JSON.stringify(samples)}`);
-  await page.waitForFunction(() => document.querySelector('.cinematic-contour-dissolve').style.visibility === 'hidden');
+  await page.waitForFunction(() => !document.querySelector('.cinematic-contour-dissolve')?.dataset.dissolveSource);
   console.log(`Resting start: ${samples.length} uninterrupted frames of the native painted seal`);
 };
 const home = async page => {
@@ -94,15 +94,12 @@ const checkAnchor = async (page, name) => {
     const reference = document.createElement('canvas');
     reference.width = reference.height = canvas.width;
     const referenceContext = reference.getContext('2d');
-    referenceContext.drawImage(artwork.backing, 0, 0);
     referenceContext.drawImage(artwork.face, 0, 0);
     const native = reference.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     const moving = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     const tipPixels = artwork.face.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-    const tipY = Math.floor(canvas.height / 2 + canvas.height * 1.09 / (2 * GATE_SEAL_ART_EXTENT));
-    const lowerTip = (tipY * canvas.width + Math.floor(canvas.width / 2)) * 4;
-    const upperTip = ((canvas.height - tipY - 1) * canvas.width + Math.floor(canvas.width / 2)) * 4;
-    const tipMismatch = Math.max(...[0, 1, 2, 3].map(channel => Math.abs(tipPixels[lowerTip + channel] - tipPixels[upperTip + channel])));
+    const edgeX = Math.floor(canvas.width / 2);
+    const outsideRim = Math.max(tipPixels[edgeX * 4 + 3], tipPixels[((canvas.height - 1) * canvas.width + edgeX) * 4 + 3]);
     let mismatch = 0;
     for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
       if (Math.hypot(x - canvas.width / 2, y - canvas.height / 2) > canvas.width * .45) continue;
@@ -110,20 +107,16 @@ const checkAnchor = async (page, name) => {
       for (let channel = 0; channel < 3; channel++) mismatch = Math.max(mismatch,
         Math.abs(native[offset + channel] * native[offset + 3] - moving[offset + channel] * moving[offset + 3]) / 255);
     }
-    const label = document.querySelector('.intro-gate-cta').getBoundingClientRect();
     return { dx: control.x + control.width / 2 - expected.x, dy: control.y + control.height / 2 - expected.y,
-      labelDx: label.x + label.width / 2 - expected.x, gap: label.top - (expected.y + expected.diameter / 2),
-      labelVisible: label.left >= 0 && label.right <= innerWidth && label.bottom <= innerHeight,
       hitSize: control.width, width: document.documentElement.scrollWidth, viewport: innerWidth,
-      paintSize: painting.width / GATE_SEAL_ART_EXTENT, nativeSize: expected.diameter, mismatch, tipMismatch,
+      paintSize: painting.width / GATE_SEAL_ART_EXTENT, nativeSize: expected.diameter, mismatch, outsideRim,
       source: canvas.dataset.sealPrepared, nativeSource: image.currentSrc };
   });
   assert(Math.abs(geometry.dx) < 2 && Math.abs(geometry.dy) < 2, `${name}: seal drifts from the gate ${JSON.stringify(geometry)}`);
-  assert(Math.abs(geometry.labelDx) < 2 && geometry.gap >= 0 && geometry.gap < 24, `${name}: label must sit directly beneath the disc`);
-  assert(geometry.hitSize >= 48 && geometry.labelVisible && geometry.width <= geometry.viewport);
+  assert(geometry.hitSize >= 48 && geometry.width <= geometry.viewport);
   assert(Math.abs(geometry.paintSize - geometry.nativeSize) < .05, `${name}: the rotating mechanism cannot be larger than the original seal`);
   assert(geometry.mismatch <= 2 && geometry.source === geometry.nativeSource, `${name}: the cross and diamond must come from this exact painting ${JSON.stringify(geometry)}`);
-  assert(geometry.tipMismatch <= 1, `${name}: the upper and lower pointed tips must have matching material and length`);
+  assert.equal(geometry.outsideRim, 0, `${name}: the old gate points must stay outside the rotating seal`);
   await page.screenshot({ path: `tmp/gate-seal/${name}.png` });
 };
 try {
@@ -132,7 +125,8 @@ try {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForTimeout(250);
   await checkRestingStart(page);
-  assert.equal(await page.getByRole('button', { name: 'Open Sesame?', exact: true }).count(), 1);
+  assert.equal(await page.getByText('Open Sesame?', { exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /^Open gate to Cores/ }).count(), 1);
   for (const [label, season] of (process.argv.includes('--motion-only') ? [] : process.argv.includes('--winter-only') ? [['Winter', 'winter']]
     : [['Monochrome', 'default'], ['Fall', 'fall'], ['Spring', 'spring'], ['Winter', 'winter']])) {
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -161,18 +155,19 @@ try {
   assert.equal(revealing.visibility, 'visible', 'The chapter contour begins before the wheel finishes');
   assert.equal(revealing.source, 'seal');
   assert(revealing.progress > 0 && revealing.progress < .58);
+  await page.waitForFunction(() => document.querySelector('[data-pigment-state="seal-mist"]')?.style.visibility === 'hidden');
   assert.equal(await page.locator(root).getAttribute('data-chapter'), 'intro', 'The reversible reveal does not commit early');
   assert.equal(await page.locator('.gate-seal-stone').count(), 0, 'The gate must not use a foreground control sprite');
   assert.equal(await page.locator('.gate-seal-control[data-contour-visual]').count(), 0, 'The seal must not be masked with the text');
   assert.equal(await page.locator('.gateway-living-layer > .gate-seal-painted-face').count(), 1, 'The background layer owns the native painted mechanism');
   assert.equal(await page.locator('.text-brush-wash').count(), 0, 'Hovering the gate cannot add a paintbrush highlight');
-  await page.screenshot({ path: 'tmp/gate-seal/turning.png' });
   await page.mouse.move(5, 5);
   assert.equal(await page.locator(entry).getAttribute('data-seal-phase'), 'returning');
+  await page.screenshot({ path: 'tmp/gate-seal/returning.png' });
   await page.waitForTimeout(1400);
   assert.equal(await page.locator(root).getAttribute('data-chapter'), 'intro', 'Short hover must not navigate');
   assert(Math.min(await pose(page), 360 - await pose(page)) < .01);
-  assert.equal(await page.locator('.cinematic-contour-dissolve').evaluate(canvas => canvas.style.visibility), 'hidden', 'A cancelled turn removes its entire reveal');
+  await page.waitForFunction(() => !document.querySelector('.cinematic-contour-dissolve')?.dataset.dissolveSource);
   await moveToSeal(page);
   await page.waitForTimeout(1200);
   await page.keyboard.press('Escape');
@@ -220,7 +215,7 @@ try {
   await page.screenshot({ path: 'tmp/gate-seal/theme-transition.png' });
   await page.mouse.move(5, 5); await idle(page); await page.waitForTimeout(3200);
   assert.equal(await page.locator(root).getAttribute('data-chapter'), 'intro', 'Theme change cancels pending unlock');
-  await page.getByRole('button', { name: 'Open Sesame?', exact: true }).focus();
+  await page.getByRole('button', { name: /^Open gate to Cores/ }).focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'cores');
   await idle(page); await page.close();
@@ -255,7 +250,7 @@ try {
       await mobile.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'cores');
       await idle(mobile); await client.detach();
     } else {
-      await mobile.getByRole('button', { name: 'Open Sesame?', exact: true }).click();
+      await mobile.getByRole('button', { name: /^Open gate to Cores/ }).click();
       await mobile.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'cores');
     }
     await mobile.close();

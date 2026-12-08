@@ -31,16 +31,25 @@ test('all light Home paintings add foliage without moving any other part of the 
     const sx = width / (suffix ? 887 : 1672), sy = height / (suffix ? 1774 : 941);
     const boxes = suffix ? [[7, 805, 76, 924], [125, 887, 179, 955]] : [[27, 378, 112, 467], [188, 426, 288, 503]];
     const bounds = boxes.map(([x0, y0, x1, y1]) => [Math.round(x0 * sx), Math.round(y0 * sy), Math.round(x1 * sx), Math.round(y1 * sy)]);
-    let attached = 0;
+    const inCanopy = (x, y) => suffix
+      ? x < 293 * sx && y >= 353 * sy && y <= 903 * sy
+      : x < 309 * sx && y <= 445 * sy;
+    let attached = 0, canopy = 0;
     for (let i = 0; i < before.data.length; i += 3) {
       if (before.data[i] !== after.data[i] || before.data[i + 1] !== after.data[i + 1]) assert.fail(`Bank mask changed: ${key}`);
       if (before.data[i + 2] === after.data[i + 2]) continue;
       const x = (i / 3) % width, y = Math.floor(i / (3 * width));
-      if (!bounds.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1)
-        || after.data[i + 2] < before.data[i + 2]) assert.fail(`An unrelated cliff pixel changed: ${key}`);
-      if (after.data[i + 2] > before.data[i + 2] + 30) attached++;
+      const atLedge = bounds.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1);
+      if ((!atLedge && !inCanopy(x, y)) || after.data[i + 2] < before.data[i + 2]) {
+        assert.fail(`An unrelated cliff pixel changed: ${key} (${x}, ${y})`);
+      }
+      if (after.data[i + 2] > before.data[i + 2] + 30) {
+        if (atLedge) attached++;
+        else canopy++;
+      }
     }
     assert(attached > 25, `Missing fine foliage: ${key}`);
+    assert(canopy > 25, `Missing tree canopy: ${key}`);
   }
 });
 
@@ -68,7 +77,7 @@ test('the cliff reveal continues the paint beside it without borrowing another f
   assert.equal(restored[(left + width) * 3], 65);
 });
 
-test('each dark Home crest reveals more of the clean sky without changing the orbit or gate masks', async () => {
+test('each dark Home crest reveals more of the clean sky without moving the orbit or nearer shores', async () => {
   for (const season of ['default', 'fall', 'spring', 'winter']) for (const suffix of ['', '/portrait']) {
     const key = `${season}/dark${suffix}`;
     const source = `cinematic/painted-v1/${key}/home.webp`;
@@ -91,9 +100,11 @@ test('each dark Home crest reveals more of the clean sky without changing the or
     let before = 0, after = 0, movedOtherLayer = false;
     for (let p = 0; p < width * height; p++) {
       const i = p * 3, j = p * 4;
-      if (scene[j] !== repairedScene[j] || (p < width * height * .74 && scene[j + 1] !== repairedScene[j + 1])
-        || shore[i] !== repairedShore[i] || shore[i + 1] !== repairedShore[i + 1]) movedOtherLayer = true;
+      if (scene[j] !== repairedScene[j] || shore[i] !== repairedShore[i] || shore[i + 1] !== repairedShore[i + 1]) movedOtherLayer = true;
       if (scene[j + 2] < 22 || scene[j + 2] > 245) continue;
+      // The sky reveals new paint where a twig or the gate used to cover it.
+      // Compare the authored sky only where the mountain owns this edge.
+      if (Math.abs(scene[j + 1] - repairedScene[j + 1]) > 3 || Math.abs(shore[i + 2] - repairedShore[i + 2]) > 4) continue;
       for (let c = 0; c < 3; c++) {
         before += Math.abs(skyBacking[i + c] - sky[i + c]);
         after += Math.abs(repairedSky[i + c] - sky[i + c]);

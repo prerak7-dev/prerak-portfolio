@@ -4,6 +4,7 @@ import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js'
 import { chooseReadableInk, inkRgb, sampleInkField, stabilizeInkWash, washOpacity } from '../utils/adaptiveInk.js';
 import { mergeBrushLines } from '../utils/textBrushGeometry.js';
 import { isPaintingReady } from '../utils/paintingReadiness.js';
+import { celestialMist } from '../styles/celestialMist.js';
 
 const IMAGES = {
   intro: '.gateway-sequence-preloads img', cores: '.cores-plate img', projects: '.systems-plate img',
@@ -28,12 +29,9 @@ export function useAdaptiveTextContrast(ref) {
     if (!root) return undefined;
     const fields = new Map();
     const pendingFields = new Set();
-    const pigments = new Map();
     const applied = new Map();
     const forced = matchMedia('(forced-colors: active)');
-    const crossFade = CSS.supports('background-image', 'cross-fade(url("") 50%, transparent)') ? 'standard'
-      : CSS.supports('background-image', '-webkit-cross-fade(url(""), url(""), .5)') ? 'webkit' : null;
-    const blendWashes = crossFade && typeof CSS.registerProperty === 'function';
+    const blendWashes = typeof CSS.registerProperty === 'function';
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return undefined;
@@ -42,28 +40,6 @@ export function useAdaptiveTextContrast(ref) {
     let refreshCount = 0;
     let settleTimer = 0;
     let scrollingUntil = 0;
-    const brush = new Image();
-    brush.src = `${import.meta.env.BASE_URL}cinematic/painted-v1/ui/loader-brush.webp`;
-
-    const pigmentFor = (color, opacity) => {
-      const alpha = Math.ceil(opacity * 100) / 100;
-      const key = `${color}:${alpha}`;
-      if (pigments.has(key)) return pigments.get(key);
-      canvas.width = 160; canvas.height = 32;
-      context.globalCompositeOperation = 'source-over';
-      context.globalAlpha = alpha;
-      context.drawImage(brush, 0, -14, 160, 60);
-      context.globalAlpha = 1;
-      context.globalCompositeOperation = 'source-in';
-      context.fillStyle = rgb(color);
-      context.fillRect(0, 0, 160, 32);
-      context.globalCompositeOperation = 'source-over';
-      const image = `url("${canvas.toDataURL()}")`;
-      if (pigments.size >= 40) pigments.delete(pigments.keys().next().value);
-      pigments.set(key, image);
-      return image;
-    };
-
     const fieldFor = image => {
       const key = image.currentSrc;
       if (fields.has(key)) return fields.get(key);
@@ -96,7 +72,7 @@ export function useAdaptiveTextContrast(ref) {
     };
     const refresh = () => {
       frame = 0;
-      if (disposed || forced.matches || !brush.complete || !brush.naturalWidth) return;
+      if (disposed || forced.matches) return;
       const image = root.querySelector(IMAGES[root.dataset.chapter] || IMAGES.intro);
       // React commits the palette before the decoded plate changes. Never lock
       // incoming ink to the outgoing light/dark painting during that interval.
@@ -172,16 +148,18 @@ export function useAdaptiveTextContrast(ref) {
           opacities.push(opacity);
           const left = Math.max(rect.left, line.left), top = Math.max(rect.top, line.top);
           const right = Math.min(rect.right, line.left + line.width), bottom = Math.min(rect.bottom, line.top + line.height);
+          let density = `${opacity * 100}%`;
           if (blendWashes) {
             const property = washProperty(index);
             node.style.setProperty(property, String(opacity));
             transitions.push(`${property} 700ms cubic-bezier(.22, .61, .36, 1)`);
-            const pigment = pigmentFor(choice.paper, 1);
-            images.push(crossFade === 'standard' ? `cross-fade(${pigment} calc(var(${property}) * 100%), transparent)`
-              : `-webkit-cross-fade(${pigmentFor(choice.paper, 0)}, ${pigment}, var(${property}))`);
-          } else images.push(pigmentFor(choice.paper, opacity));
-          sizes.push(`${(right - left) / sx}px ${(bottom - top) / sy}px`);
-          positions.push(`${(left - rect.left) / sx}px ${(top - rect.top) / sy}px`);
+            density = `calc(var(${property}) * 100%)`;
+          }
+          for (const veil of celestialMist(rgb(choice.paper), density)) {
+            images.push(veil);
+            sizes.push(`${(right - left) / sx}px ${(bottom - top) / sy}px`);
+            positions.push(`${(left - rect.left) / sx}px ${(top - rect.top) / sy}px`);
+          }
         });
         for (let index = lines.length; index < (previous?.opacities.length || 0); index++) node.style.removeProperty(`--adaptive-wash-${index}`);
         node.style.setProperty('--ink-wash-transition', transitions.join(',') || 'none');
@@ -222,10 +200,9 @@ export function useAdaptiveTextContrast(ref) {
     window.addEventListener('resize', schedule);
     forced.addEventListener('change', preference);
     document.fonts.ready.then(schedule);
-    brush.onload = schedule;
     schedule();
     return () => {
-      disposed = true; brush.onload = null; cancelAnimationFrame(frame); clearTimeout(settleTimer); observer.disconnect();
+      disposed = true; cancelAnimationFrame(frame); clearTimeout(settleTimer); observer.disconnect();
       root.removeEventListener('load', schedule, true);
       root.removeEventListener('scroll', settle, true);
       root.removeEventListener('contour-reading-refresh', schedule);

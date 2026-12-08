@@ -1,3 +1,5 @@
+import { celestialMist } from './celestialMist.js';
+
 export const textBrushStyles = `
   .archive-viewport { --brush-pigment: color-mix(in srgb, var(--type-accent) 32%, var(--type-shade)); }
   .archive-viewport[class*="-light"] { --brush-pigment: color-mix(in srgb, var(--type-accent) 17%, var(--type-halo)); }
@@ -10,10 +12,8 @@ export const textBrushStyles = `
   }
   .archive-viewport .text-brush-wash > i {
     position: absolute; display: block; pointer-events: none; opacity: .92;
-    background-color: var(--brush-pigment);
-    background-image: url('${import.meta.env.BASE_URL}cinematic/ui/watercolor-paper-fiber-overlay-v1.webp');
-    background-size: var(--brush-grain) auto; background-blend-mode: multiply;
-    mask: url('${import.meta.env.BASE_URL}cinematic/painted-v1/ui/loader-brush.webp') center / 100% 190% no-repeat;
+    background: ${celestialMist('var(--brush-pigment)').join(',')};
+    filter: blur(5px);
   }
   @media (any-hover: hover) {
     .archive-viewport .material-text { pointer-events: auto; }

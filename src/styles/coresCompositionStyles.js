@@ -1,5 +1,10 @@
+import { celestialMist } from './celestialMist.js';
+
 export const coresCompositionStyles = `
   .archive-app .archive-viewport .contour-cores {
+    --core-ink: var(--type-ink);
+    --core-paper: var(--type-halo);
+    --core-mist: color-mix(in srgb, var(--core-paper) 92%, var(--type-ink));
     position: absolute; inset: 0; width: 100%; height: 100%;
     display: block; margin: 0; padding: 0; overflow: visible; pointer-events: none;
   }
@@ -7,13 +12,26 @@ export const coresCompositionStyles = `
     position: absolute; left: var(--core-left); top: var(--core-top);
     width: var(--core-width); height: var(--core-height); margin: 0;
   }
-  .archive-app .archive-viewport .contour-cores .cores-chapter-heading { height: auto; }
-  .archive-app .archive-viewport .cores-chapter-heading h2 { font-size: 36px; line-height: 1.15; }
+  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-heading, .core-detail) { height: auto; }
+  .archive-app .archive-viewport .contour-cores :is(.core-ink-wash, footer) { isolation: isolate; z-index: 4; }
+  .core-ink-wash:not(:empty)::before {
+    content: ''; position: absolute; inset: -39px -76px -44px -62px; z-index: -1; pointer-events: none;
+    background: ${celestialMist('var(--core-mist)').join(',')};
+    filter: blur(13px);
+  }
+  .archive-app .archive-viewport .contour-cores :is(.core-ink-wash h2, .core-ink-wash h3, .core-ink-wash p, .core-sun-name) {
+    color: var(--core-ink) !important; text-shadow: none !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  .archive-app .archive-viewport .cores-chapter-heading h2 { font-size: 41px; line-height: 1.12; }
   .archive-app .archive-viewport .cores-chapter-heading .cores-chapter-subtitle {
-    font-size: 16px; line-height: 1.42; margin: 8px 0 0;
+    font-size: 15px; font-weight: 450; line-height: 1.56; margin: 8px 0 0;
     text-wrap: pretty;
   }
-  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-subtitle, .cores-chapter-subtitle em, .core-sun-engraving, .core-moon-caption strong, .core-moon-caption small) {
+  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-subtitle, .cores-chapter-subtitle em, .core-detail-copy, .core-moon-greek) {
+    font-family: system-ui, sans-serif !important;
+  }
+  .archive-app .archive-viewport .contour-cores .core-sun-engraving {
     font-family: var(--font-display) !important;
   }
   .archive-app .archive-viewport .core-suns { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
@@ -23,8 +41,14 @@ export const coresCompositionStyles = `
     background: none; border: 0; text-decoration: none; white-space: nowrap;
   }
   .archive-app .archive-viewport .core-sun-name {
+    position: relative; isolation: isolate;
     font-family: var(--font-display) !important; font-size: 30px; font-weight: 600;
     line-height: 1.15; text-transform: uppercase; letter-spacing: 0;
+  }
+  .core-sun-name::before {
+    content: ''; position: absolute; inset: -8px -20px; z-index: -1;
+    background: radial-gradient(ellipse, color-mix(in srgb, var(--core-mist) 85%, transparent) 14%, transparent 72%);
+    filter: blur(5px);
   }
   .archive-app .archive-viewport .core-sun-engraving {
     position: absolute; left: var(--core-left); top: var(--core-top);
@@ -37,92 +61,75 @@ export const coresCompositionStyles = `
   .archive-app .archive-viewport .core-sun::after {
     content: ''; position: absolute; top: calc(100% - 3px); left: calc(50% - 18px);
     width: 36px; height: 3px; background: var(--type-accent); visibility: hidden;
-    mask: url('${import.meta.env.BASE_URL}cinematic/painted-v1/ui/loader-brush.webp') center / 100% 100% no-repeat;
   }
   .archive-app .archive-viewport .core-sun:is(:hover, :focus-visible, [aria-expanded="true"])::after { visibility: visible; }
   .archive-app .archive-viewport .core-sun:focus-visible { outline: 1px solid var(--type-accent); outline-offset: 4px; }
   .archive-app .archive-viewport .core-detail { display: flex; flex-direction: column; pointer-events: auto; }
   .archive-app .archive-viewport .core-detail:empty { pointer-events: none; }
-  .archive-app .archive-viewport .core-detail .core-detail-copy { font: 22px/1.35 var(--font-navigation); margin: 0; }
+  .archive-app .archive-viewport .core-detail .core-detail-copy { font-size: 16px; font-weight: 450; line-height: 1.5; margin: 0; }
+  .archive-app .archive-viewport .core-detail .core-moon-name { font-size: 29px; line-height: 1.1; margin: 0 0 3px; }
+  .archive-app .archive-viewport .core-detail .core-moon-greek { font-size: 15px; line-height: 1.2; margin: 0; }
 
-  .core-orbit, .core-orbit .core-satellites {
+  .core-atlas, .core-atlas .core-satellites {
     position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
   }
-  .core-orbit:not([data-orbit-ready]) { visibility: hidden; }
-  .core-orbit .core-satellites { list-style: none; padding: 0; margin: 0; }
-  .core-orbit[data-paint-mask] .core-satellite[data-rear="true"] {
-    --orbit-limb: rgb(0 0 0 / var(--orbit-reveal, 0));
-    mask-image: var(--orbit-matte), linear-gradient(var(--orbit-limb), var(--orbit-limb));
-    mask-position: var(--orbit-mask-x) var(--orbit-mask-y), 0 0;
-    mask-size: var(--orbit-mask-width) var(--orbit-mask-height), 100% 100%;
-    mask-repeat: no-repeat;
-    mask-composite: add;
-    mask-mode: alpha;
+  .core-atlas {
+    z-index: 3; translate: var(--atlas-depth-x, 0px) var(--atlas-depth-y, 0px);
   }
-  .core-orbit:not([data-paint-mask]) .core-satellite[data-rear="true"] { visibility: hidden; }
+  .contour-cores[data-portrait="true"] .core-atlas {
+    translate: calc(var(--atlas-depth-x, 0px) * .65) calc(var(--atlas-depth-y, 0px) * .65);
+  }
+  .core-atlas:not([data-atlas-ready]) { visibility: hidden; }
+  .core-atlas .core-satellites { list-style: none; padding: 0; margin: 0; }
   .core-satellite {
-    position: absolute; left: 0; top: 0;
-    width: var(--orbit-width); height: var(--orbit-height);
-    translate: var(--orbit-x) var(--orbit-y);
+    position: absolute; left: var(--core-left); top: var(--core-top);
+    width: var(--core-hit); height: var(--core-hit);
+    translate: -50% -50%;
   }
-  .core-satellite[data-rear="false"] { z-index: 1; }
   .archive-app .archive-viewport .core-moon-button {
     position: absolute; inset: 0; width: 100%; height: 100%;
     display: block; padding: 0; border: 0; background: none;
     color: inherit; pointer-events: auto; cursor: pointer; touch-action: manipulation;
   }
-  .core-satellite[data-occluded="true"] .core-moon-button { pointer-events: none; }
-  .core-orbiting-moon {
-    position: absolute; left: var(--orbit-disc-x); bottom: 0;
-    width: var(--orbit-size); aspect-ratio: 1;
-    translate: -50% 0; scale: var(--orbit-scale);
+  .core-atlas-moon {
+    position: absolute; left: 50%; top: 50%; pointer-events: none;
+    width: var(--core-size); aspect-ratio: 1;
+    translate: calc(-50% + var(--moon-bob-x, 0px)) calc(-50% + var(--moon-bob-y, 0px));
+    transition: scale 360ms cubic-bezier(.2,.7,.25,1);
   }
-  .core-satellite[data-caption-below="true"] .core-orbiting-moon { top: 0; bottom: auto; }
-  .core-orbiting-moon img { width: 100%; height: 100%; display: block; rotate: var(--orbit-turn); }
-  .core-orbiting-moon:not([data-live-contour-active]) [data-current="true"] { visibility: visible; }
-  .core-moon-caption {
-    position: absolute; inset: 0 0 auto; height: var(--orbit-caption-height);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; line-height: 1; padding-bottom: 3px;
+  .core-atlas-moon img { width: 100%; height: 100%; display: block; rotate: var(--moon-turn); }
+  .core-atlas-moon:not([data-live-contour-active]) [data-current="true"] { visibility: visible; }
+  @media (hover: hover) and (pointer: fine) {
+    .core-moon-button:hover .core-atlas-moon { scale: 1.14; }
   }
-  .archive-app .archive-viewport .core-moon-caption :is(strong, small) {
-    color: var(--type-ink);
-    text-shadow: 0 1px 2px var(--type-halo), 0 0 4px var(--type-halo);
-    text-wrap: balance;
+  .core-moon-button:focus-visible .core-atlas-moon { scale: 1.14; }
+  .archive-app .archive-viewport .core-moon-button:focus-visible { outline: 1px solid var(--type-accent); outline-offset: 2px; border-radius: 50%; }
+  @media (prefers-reduced-motion: reduce) {
+    .contour-cores[data-portrait] .core-atlas { translate: none; }
+    .core-atlas-moon { transition: none; }
   }
-  .core-satellite[data-caption-below="true"] .core-moon-caption { inset: auto 0 0; padding: 3px 0 0; }
-  .core-moon-caption strong { font-size: 15px; font-weight: 600; line-height: 1.16; }
-  .core-moon-caption small { font-size: 12px; line-height: 1.18; }
-  .archive-app .archive-viewport .core-moon-button:is(:hover, :focus-visible, [aria-pressed="true"]) strong {
-    text-decoration: underline; text-decoration-color: var(--type-accent); text-underline-offset: 2px;
-  }
-  .archive-app .archive-viewport .core-moon-button:focus-visible { outline: 1px solid var(--type-accent); outline-offset: 1px; }
 
   .archive-app .archive-viewport .contour-cores footer { width: auto; height: 44px; padding: 0; pointer-events: auto; }
   .archive-app .archive-viewport .contour-cores footer button { padding: 0; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-heading h2 { font-size: 28px; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-subtitle { font-size: 14px; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-heading h2 { font-size: 31px; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-subtitle { font-size: 14px; line-height: 1.48; }
   .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-sun-name { font-size: 22px; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail { text-align: center; gap: 8px; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail-copy { font-size: 17px; line-height: 1.25; }
-  .contour-cores:is([data-portrait="true"], [data-short="true"]) .core-moon-caption strong { font-size: 13px; }
-  .contour-cores:is([data-portrait="true"], [data-short="true"]) .core-moon-caption small { font-size: 10.5px; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 22px; line-height: 1.1; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 11.5px; line-height: 1.32; margin-top: 4px; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail-copy { font-size: 14px; line-height: 1.25; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail { text-align: center; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail-copy { font-size: 15px; line-height: 1.35; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 25px; line-height: 1.1; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 12px; line-height: 1.36; margin-top: 5px; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail-copy { font-size: 13px; line-height: 1.25; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-moon-name { font-size: 17px; margin-bottom: 1px; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-moon-greek { font-size: 12px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail { text-align: left; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-sun-name { font-size: 22px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] footer { display: none; }
   @media (max-width: 360px) {
     .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-sun-name { font-size: 18px; }
-    .contour-cores[data-portrait="true"] .core-moon-caption strong { font-size: 12px; }
-    .contour-cores[data-portrait="true"] .core-moon-caption small { font-size: 10px; }
   }
   @media (max-width: 700px) and (orientation: landscape) {
     .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 20px; }
-    .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 10.5px; line-height: 1.25; }
-    .contour-cores[data-short="true"] .core-moon-caption strong { font-size: 11.5px; }
-    .contour-cores[data-short="true"] .core-moon-caption small { font-size: 9.5px; }
+    .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 11px; line-height: 1.32; }
   }
   @media (min-width: 1200px) and (min-height: 600px) {
     .archive-app .archive-viewport[data-chapter="cores"] .spatial-lore-guide .lore-parchment {

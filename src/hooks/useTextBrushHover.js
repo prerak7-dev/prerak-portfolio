@@ -53,7 +53,6 @@ export function useTextBrushHover(ref) {
       const ink = stroke.target.matches('[data-adaptive-ink]') ? stroke.target : stroke.target.querySelector('[data-adaptive-ink]');
       const paper = ink?.dataset.inkTheme === scene().theme ? getComputedStyle(ink).getPropertyValue('--adaptive-ink-paper') : '';
       stroke.node.style.setProperty('--brush-pigment', paper || style.getPropertyValue('--brush-pigment'));
-      stroke.node.style.setProperty('--brush-grain', style.getPropertyValue('--type-grain'));
       stroke.node.dataset.brushTheme = scene().theme;
     };
     const position = stroke => {
@@ -109,7 +108,7 @@ export function useTextBrushHover(ref) {
           getTracerSceneField(state.theme, state.index), innerWidth, innerHeight);
         configured = state.key;
       }).catch(() => {
-        // A static painted edge is still usable without WebGL.
+        // A static mist veil is still usable without WebGL.
         if (!disposed && state.key === scene().key) { clear(); wanted = null; renderer?.dispose(); renderer = null; configured = state.key; }
       }).finally(() => { if (pending?.promise === promise) pending = null; });
       pending = { key: state.key, promise };

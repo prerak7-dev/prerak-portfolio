@@ -29,7 +29,7 @@ test('a reflected upright moves without taking the horizontal ripple with it', (
   assert(Math.abs(rear[p(120, 120)] - 142) < 8, 'The ripple continues beneath the reflected light');
 });
 
-test('every Home painting has a narrower water mask without changing the upper gate', async () => {
+test('every Home painting has a narrower water mask and keeps the solid gate registered', async () => {
   const read = async path => sharp(await readFile(new URL(`../public/${path}`, import.meta.url)))
     .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (const season of ['default', 'fall', 'spring', 'winter']) for (const mode of ['dark', 'light']) {
@@ -51,7 +51,10 @@ test('every Home painting has a narrower water mask without changing the upper g
           newCenter += after.data[i + 1];
         }
       }
-      assert.equal(dryChanges, 0, key);
+      assert(dryChanges < width * height * .055, `Only the edge band of the dry gate should change: ${key}`);
+      const seal = (Math.floor(height * (orientation ? .621 : .548)) * width
+        + Math.floor(width * (orientation ? .516 : .5))) * 4;
+      assert(after.data[seal + 1] >= 250, `The seal is still opaque on the gate plane: ${key}`);
       assert(newLake < oldLake * .83, `Too much lake still follows the gate: ${key}`);
       assert(newCenter > oldCenter * .55, `The central reflection must still follow the gate: ${key}`);
     }

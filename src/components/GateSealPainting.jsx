@@ -33,7 +33,6 @@ export function GateSealPainting({ portrait, theme }) {
       const filename = image.currentSrc || image.src;
       if (source !== filename) { artwork = prepareGateSealArtwork(image, portrait, size); source = filename; }
       context.clearRect(0, 0, size, size);
-      context.drawImage(artwork.backing, 0, 0);
       const radians = angle * Math.PI / 180;
       surfaceContext.clearRect(0, 0, size, size);
       surfaceContext.save();

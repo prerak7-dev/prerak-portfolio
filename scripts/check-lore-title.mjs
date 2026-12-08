@@ -23,7 +23,7 @@ const init = async page => {
 const titleStyles = async page => {
   const result = await page.evaluate(() => {
     const properties = ['fontFamily', 'fontWeight', 'fontStyle', 'textTransform', 'color', 'backgroundImage', 'backgroundSize', 'textShadow', 'filter', 'letterSpacing'];
-    return ['.intro-role > .scenic-text', '.intro-actions a > .scenic-text', '.intro-gate-cta > .scenic-text', '.lore-parchment p > .scenic-text'].map(selector => {
+    return ['.intro-role > .scenic-text', '.intro-actions a > .scenic-text', '.lore-parchment p > .scenic-text'].map(selector => {
       const node = document.querySelector(selector);
       const style = getComputedStyle(node);
       return { selector, material: node.parentElement.dataset.textMaterial, appearance: Object.fromEntries(properties.map(property => [property, style[property]])) };
@@ -57,7 +57,7 @@ const closedBounds = async page => {
     const rect = node.getBoundingClientRect();
     return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
   }), 'Another control overlaps the lore reopen icon');
-  const entry = await page.locator('.intro-gate-cta').boundingBox();
+  const entry = await page.locator('.gate-seal-control').boundingBox();
   assert(!entry || box.x + box.width <= entry.x || entry.x + entry.width <= box.x || box.y + box.height <= entry.y || entry.y + entry.height <= box.y, 'Lore and archive entry hit boxes overlap');
   return box;
 };
@@ -108,7 +108,7 @@ try {
     await idle(page);
     console.log(`Verified ${season}: matching title ink and fixed lore anchor in light/dark`);
   }
-  await page.locator('.intro-gate-cta').click();
+  await page.locator('.gate-seal-control').click();
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapter === 'cores');
   await idle(page);
   await open(page);

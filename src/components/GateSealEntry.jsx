@@ -165,11 +165,6 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
         onPointerDown={event => controller.current?.press(event)} onPointerMove={event => controller.current?.move(event)}
         onPointerUp={event => controller.current?.release(event)} onPointerCancel={() => controller.current?.cancel()}
         onLostPointerCapture={() => controller.current?.cancel()} onClick={event => controller.current?.activate(event)} />
-      <div className="intro-gate-scroll-shell">
-        <button className="intro-gate-cta tracer-action" data-tracer-prop="action" type="button" disabled={!isActive} onClick={event => controller.current?.activate(event)}>
-          <span className="scenic-text">Open Sesame?</span>
-        </button>
-      </div>
       <span className="gate-seal-status" ref={statusRef} role="status" aria-live="polite" />
     </div>
   );

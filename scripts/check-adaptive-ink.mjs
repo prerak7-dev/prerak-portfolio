@@ -19,6 +19,15 @@ const init = async page => {
   await idle(page);
 };
 const check = async (page, name) => {
+  await page.waitForFunction(() => {
+    const visible = [...document.querySelectorAll('.material-text')].filter(node => {
+      const rect = node.getBoundingClientRect();
+      return node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+        && rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight
+        && !node.closest('[aria-hidden="true"], [data-reading-hidden], [data-home-awaiting]');
+    });
+    return visible.length > 5 && visible.filter(node => node.dataset.adaptiveInk).length / visible.length > .8;
+  });
   await page.waitForTimeout(180);
   const result = await page.evaluate(() => {
     const root = document.querySelector('.archive-viewport');
@@ -30,12 +39,18 @@ const check = async (page, name) => {
     return { adapted: visible.filter(node => node.dataset.adaptiveInk).length, total: visible.length,
       refresh: root.dataset.inkRefresh, material: visible.map(node => ({
         text: node.textContent.slice(0, 40), color: getComputedStyle(node).color,
-        hasWash: node.style.getPropertyValue('--ink-wash-images').includes('data:image'),
+        adapted: Boolean(node.dataset.adaptiveInk) && !node.matches('.tracer-action'),
+        hasMist: styleHasMist(node),
       })) };
+    function styleHasMist(node) {
+      return getComputedStyle(node).backgroundImage.includes('radial-gradient')
+        && node.style.getPropertyValue('--ink-wash-images').includes('radial-gradient');
+    }
   });
   await page.screenshot({ path: `tmp/adaptive-ink/${name}.png` });
   assert(result.adapted > 5, `${name}: expected adaptive text`);
   assert(result.adapted / result.total > .8, `${name}: ${result.adapted}/${result.total} targets prepared`);
+  assert(result.material.filter(item => item.adapted).every(item => item.hasMist), `${name}: the mist must render on each adapted target`);
   const labels = await page.locator('.chapter-rail-list button strong.material-text').evaluateAll(nodes => nodes.map(node => {
     const style = getComputedStyle(node);
     const label = node.getBoundingClientRect(), button = node.closest('button').getBoundingClientRect();
@@ -79,7 +94,8 @@ try {
     await check(page, chapter);
     if (chapter === 'projects') {
       const unchanged = await page.locator('.archive-identity').evaluate(node => node.innerHTML);
-      await page.getByRole('button', { name: 'Plugin', exact: true }).click();
+      await page.getByRole('navigation', { name: 'Portfolio projects' }).getByRole('button').first().click();
+      await page.getByRole('group', { name: 'Passages' }).getByRole('button').nth(1).click();
       await idle(page);
       assert.equal(await page.locator('.archive-identity').evaluate(node => node.innerHTML), unchanged, 'Tab selection must not repaint unrelated identity');
     }

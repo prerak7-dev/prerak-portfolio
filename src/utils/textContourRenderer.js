@@ -50,22 +50,11 @@ function createFieldBaker() {
         vec2 local = (viewportPixel - uProjection.xy) / uProjection.zw;
         vec4 geometry = texture2D(uGeometry, vec2(clamp(local.x, 0., 1.), 1. - clamp(local.y, 0., 1.)));
         ${CONTOUR_HANDOFF_GLSL}
-        // Wet blooms spread along the scene's painted tangents from many origins.
-        vec2 bloomSpace = viewportPixel / 76.0 + flow * (broadWash - .5) * .42;
-        vec2 cell = floor(bloomSpace);
-        float bloomDistance = 2.0;
-        for (int y = -1; y <= 1; y++) {
-          for (int x = -1; x <= 1; x++) {
-            vec2 neighbor = cell + vec2(float(x), float(y));
-            vec2 seed = neighbor + .18 + .64 * vec2(hash21(neighbor + uSource * 17.), hash21(neighbor + 43.7));
-            vec2 delta = bloomSpace - seed;
-            vec2 contourDelta = vec2(dot(delta, flow) * .8, dot(delta, crossFlow) * 1.18);
-            bloomDistance = min(bloomDistance, length(contourDelta));
-          }
-        }
-        float order = clamp(bloomDistance * .94 + (1. - pigment) * .13
-          + (brushLoad - .5) * .16 + (bristle - .5) * .055
-          + (contourOrder - contourLift) * .12, 0., 1.);
+        // Preserve local motion within text that covers only a small patch of the scene.
+        vec2 vapor = viewportPixel / 135. + flow * (billow - .5) * .4;
+        float localBank = mistNoise(vapor + uSource * 5.);
+        float order = clamp(.46 + (localBank - .5) * .75
+          + (ribbons - .5) * .18 + (contourOrder - .5) * .26, 0., 1.);
         gl_FragColor = vec4(1., 1., 1., .08 + order * .84);
       }
     `,
@@ -127,7 +116,7 @@ export function createTextContourRenderer() {
     if (!channels.has(channel)) channels.set(channel, ['incoming', 'outgoing'].map((direction, index) => {
       const filter = svgElement('filter', { id: `${prefix}-${channel}-${direction}-filter`, filterUnits: 'objectBoundingBox', primitiveUnits: 'objectBoundingBox', x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' }, defs);
       const transfer = svgElement('feComponentTransfer', { x: 0, y: 0, width: 1, height: 1 }, filter);
-      return svgElement('feFuncA', { type: 'linear', slope: index ? 16 : -16, intercept: index ? 1 : 0 }, transfer);
+      return svgElement('feFuncA', { type: 'linear', slope: index ? 7 : -7, intercept: index ? 1 : 0 }, transfer);
     }));
     return channels.get(channel);
   };
@@ -145,9 +134,9 @@ export function createTextContourRenderer() {
     draw(progress, channel = 'default', incomingProgress = progress) {
       const functions = channelFunctions(channel);
       const front = -.08 + smooth((progress - .015) / .97) * 1.16;
-      const intercept = 16 * front + .5;
+      const intercept = 7 * front + .5;
       const incomingFront = -.08 + smooth((incomingProgress - .015) / .97) * 1.16;
-      functions[0].setAttribute('intercept', 16 * incomingFront + .5);
+      functions[0].setAttribute('intercept', 7 * incomingFront + .5);
       functions[1].setAttribute('intercept', 1 - intercept);
     },
     mask(rect, direction = 'incoming', scaleX = 1, scaleY = 1, channel = 'default') {

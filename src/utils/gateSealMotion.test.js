@@ -97,9 +97,9 @@ test('the seal projection follows native landscape and portrait art, including c
   }
 });
 
-test('the seal uses the original painted circle size in each composition', () => {
-  assert.equal(gateSealLandmark().diameter * 1672, 62);
-  assert.equal(gateSealLandmark(true).diameter * 887, 58);
+test('the seal is half the original painted diameter in each composition', () => {
+  assert.equal(gateSealLandmark().diameter * 1672, 31);
+  assert.equal(gateSealLandmark(true).diameter * 887, 29);
 });
 
 test('the whole painted seal rotates, including all four cross cuts and its rim', () => {
@@ -109,7 +109,7 @@ test('the whole painted seal rotates, including all four cross cuts and its rim'
     const landmark = gateSealLandmark(portrait);
     const radius = bounds.radiusX * width;
     assert.equal(radius, landmark.diameter * width / 2, 'The rotating mask reaches the outside of the seal');
-    assert(radius >= 29 && radius <= 31, 'No oversize seal or clipped cross endpoints');
+    assert(radius >= 14.5 && radius <= 15.5, 'The rotating face fits the smaller artwork');
     assert(Math.abs(bounds.radiusY * height - radius) < 1e-12, 'The native circle cannot become an ellipse');
     assert.equal(bounds.x, landmark.x); assert.equal(bounds.y, landmark.y);
   }

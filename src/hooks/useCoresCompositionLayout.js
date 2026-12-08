@@ -6,16 +6,18 @@ import { getCoresCompositionLayout } from '../utils/coresCompositionLayout.js';
 import { createTracerAnimation } from '../utils/tracerAnimation.js';
 import { setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { NAV_COMPACT_QUERY } from '../utils/homeCompositionLayout.js';
-import { bindCoreOrbit } from '../utils/coreOrbitStage.js';
+import { coreSatellitePose } from '../utils/coreSatelliteMotion.js';
 
 export function useCoresCompositionLayout(ref, isActive) {
   const portrait = usePortraitArtwork();
-  const motionClock = useRef({ orbit: 0, spin: 0 });
+  const motionClock = useRef(0);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node || !isActive) return undefined;
     const labels = [...node.querySelectorAll('.core-sun')];
     const engravings = [...node.querySelectorAll('.core-sun-engraving')];
+    const atlas = node.querySelector('.core-atlas');
+    const satellites = [...atlas.querySelectorAll('.core-satellite')];
     const heading = node.querySelector('.cores-chapter-heading');
     const detail = node.querySelector('.core-detail');
     const footer = node.querySelector('footer');
@@ -24,8 +26,6 @@ export function useCoresCompositionLayout(ref, isActive) {
     const header = document.querySelector('.archive-header');
     const rail = document.querySelector('.chapter-rail');
     const lore = document.querySelector('.spatial-lore-guide');
-    let animation;
-    const orbit = bindCoreOrbit(node.querySelector('.core-orbit'), viewport, () => animation?.invalidate(), motionClock.current);
     let contentTop;
     let headingHeight;
     let loreBottom;
@@ -46,13 +46,25 @@ export function useCoresCompositionLayout(ref, isActive) {
       // The old bitmap can remain decoded while the new orientation loads.
       const registered = image?.naturalWidth && (image.naturalWidth < image.naturalHeight) === portrait;
       const projection = registered ? readSceneImageProjection(image, fallback, innerWidth) : fallback;
-      const layout = getCoresCompositionLayout(projection, innerWidth, innerHeight, { portrait, contentTop, headingHeight });
+      const layout = getCoresCompositionLayout(projection, innerWidth, innerHeight, {
+        portrait, contentTop, headingHeight, atlasProjection: fallback,
+      });
       node.dataset.short = String(layout.short);
       node.dataset.portrait = String(portrait);
       layout.anchors.forEach((anchor, index) => place(labels[index], anchor));
       layout.engravings.forEach((engraving, index) => place(engravings[index], engraving));
-      orbit.draw({ frame, layout, projection, width: innerWidth, height: innerHeight,
-        source: registered ? image.currentSrc || image.src : null });
+      motionClock.current += frame?.delta ?? 0;
+      const motion = { short: layout.short, portrait,
+        reducedMotion: frame?.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches };
+      layout.satellites.forEach((anchor, index) => {
+        const moon = satellites[index];
+        place(moon, anchor);
+        const { x, y, turn } = coreSatellitePose(index, motionClock.current, motion);
+        setCachedStyleProperty(moon, '--moon-bob-x', `${x.toFixed(2)}px`);
+        setCachedStyleProperty(moon, '--moon-bob-y', `${y.toFixed(2)}px`);
+        setCachedStyleProperty(moon, '--moon-turn', `${turn.toFixed(2)}deg`);
+      });
+      if (!atlas.hasAttribute('data-atlas-ready')) atlas.setAttribute('data-atlas-ready', '');
       place(heading, layout.heading);
       place(detail, layout.detail);
       place(footer, layout.footer);
@@ -62,7 +74,7 @@ export function useCoresCompositionLayout(ref, isActive) {
     };
     readChrome();
     measure();
-    animation = createTracerAnimation(measure);
+    const animation = createTracerAnimation(measure);
     const resize = () => { readChrome(); animation.invalidate(); };
     const observer = new ResizeObserver(resize);
     observer.observe(heading);
@@ -72,7 +84,7 @@ export function useCoresCompositionLayout(ref, isActive) {
     window.addEventListener('resize', resize, { passive: true });
     image?.addEventListener('load', resize);
     return () => {
-      animation.dispose(); orbit.dispose(); observer.disconnect();
+      animation.dispose(); observer.disconnect();
       window.removeEventListener('resize', resize);
       image?.removeEventListener('load', resize);
       setCachedStyleProperty(viewport, '--core-lore-bottom', '');

@@ -12,8 +12,8 @@ export function gateSealDissolveProgress(angle) {
 
 // The complete painted seal, including its cross and rim, turns inside the gate.
 export function gateSealLandmark(portrait = false) {
-  return portrait ? { x: 458 / 887, y: 1103 / 1774, diameter: 58 / 887 }
-    : { x: 837 / 1672, y: 516 / 941, diameter: 62 / 1672 };
+  return portrait ? { x: 458 / 887, y: 1103 / 1774, diameter: 29 / 887 }
+    : { x: 837 / 1672, y: 516 / 941, diameter: 31 / 1672 };
 }
 
 export function gateSealFaceBounds(portrait = false) {

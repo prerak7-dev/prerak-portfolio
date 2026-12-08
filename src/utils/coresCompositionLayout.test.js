@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getSceneCoverProjection } from '../data/cinematicViewport.js';
 import { CORE_SUN_CROWNS, getCoresCompositionLayout } from './coresCompositionLayout.js';
-import { coreMoonPose, coreMoonSize, coreMoonTurn, createCoreOrbit, sampleCoreOrbit } from './coreOrbit.js';
+import { coreSatellitePose } from './coreSatelliteMotion.js';
 
 test('each core follows its painted sun crown in both compositions', () => {
   for (const portrait of [false, true]) {
@@ -22,12 +22,13 @@ test('each core follows its painted sun crown in both compositions', () => {
   }
 });
 
-test('satellite turns are independent of orbital travel and honor reduced motion', () => {
+test('satellite surfaces turn while their centers float within a few pixels', () => {
   for (let index = 0; index < 5; index++) {
-    const start = coreMoonTurn(index, 0, false);
-    const next = coreMoonTurn(index, .5, false);
-    assert(Math.abs(next - start) > 5 && Math.abs(next - start) < 13);
-    assert.equal(coreMoonTurn(index, 20, true), start);
+    const start = coreSatellitePose(index, 0, {});
+    const next = coreSatellitePose(index, .5, {});
+    assert(Math.abs(next.turn - start.turn) > 5 && Math.abs(next.turn - start.turn) < 13);
+    assert(Math.abs(next.x) < 2 && Math.abs(next.y) <= 5);
+    assert.deepEqual(coreSatellitePose(index, 20, { reducedMotion: true }), { turn: index * 72, x: 0, y: 0 });
   }
 });
 
@@ -50,28 +51,20 @@ test('titles, reading sky and controls stay separate on phones, tablets and desk
   }
 });
 
-test('one closed rail spans the three suns, with clearance at the viewport edges', () => {
+test('five atlas anchors fit the layout without competing hit targets', () => {
   for (const [width, height] of [[320, 568], [390, 844], [568, 320], [1440, 900]]) {
     const portrait = width < height;
     const projection = getSceneCoverProjection(width, height, portrait ? .5 : 16 / 9);
-    const layout = getCoresCompositionLayout(projection, width, height, { portrait, contentTop: 80 });
-    const rail = createCoreOrbit(layout.suns, width, height, layout);
-    const start = sampleCoreOrbit(rail, 0);
-    const end = sampleCoreOrbit(rail, 1);
-    assert.deepEqual(start, end);
-    const radius = coreMoonSize(true, layout) / 2;
-    assert(start.x > layout.suns[2].x && start.x + radius < width);
-    const left = sampleCoreOrbit(rail, rail.fractionAtRim);
-    assert(left.x < layout.suns[0].x && left.x > radius);
-    const live = Array.from({ length: 5 }, (_, index) => coreMoonPose(rail, index, 8, false, layout));
-    assert(live.some(pose => pose.depth < 0) && live.some(pose => pose.depth > 0));
-    assert(live.filter(pose => pose.depth < 0).every(pose => pose.reveal === 0));
-    assert(live.every(pose => Math.abs(pose.x - rail.point(pose.angle).x) < .001));
-    const still = index => coreMoonPose(rail, index, 0, true, layout);
-    for (let i = 0; i < 5; i++) {
-      assert(still(i).depth > 0);
-      assert.deepEqual(still(i), coreMoonPose(rail, i, 100, true, layout),
-        'Reduced-motion moons hold their position and facing');
-    }
+    const { satellites } = getCoresCompositionLayout(projection, width, height,
+      { portrait, contentTop: portrait ? 194 : 80 });
+    assert.equal(satellites.length, 5);
+    assert(satellites.slice(0, 4).every(moon => moon.size < satellites[4].size));
+    satellites.forEach(({ left, top, hit }, index) => {
+      assert(hit >= 44 && left >= hit / 2 && left <= width - hit / 2 && top <= height - hit / 2);
+      satellites.slice(index + 1).forEach(other => {
+        const reach = (hit + other.hit) / 2;
+        assert(Math.abs(left - other.left) >= reach || Math.abs(top - other.top) >= reach);
+      });
+    });
   }
 });

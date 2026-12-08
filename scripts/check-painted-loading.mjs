@@ -110,14 +110,14 @@ try {
   await cold.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4187/prerak-portfolio/');
   await cold.waitForFunction(() => !document.querySelector('#boot-loader') && document.querySelector('.archive-viewport').dataset.homeIntroStage === 'complete', null, { timeout: 60000 });
   await cold.emulateMedia({ reducedMotion: 'no-preference' });
-  await cold.getByRole('button', { name: 'Open Sesame?', exact: true }).click();
+  await cold.getByRole('button', { name: /^Open gate to Cores/ }).click();
   await cold.waitForFunction(() => document.querySelector('.gate-seal-entry').dataset.sealPhase === 'turning');
   await cold.waitForFunction(() => document.querySelector('.gate-seal-entry').dataset.sealPhase === 'returning', null, { timeout: 15000 });
-  await cold.getByRole('button', { name: 'Open Sesame?', exact: true }).click();
+  await cold.getByRole('button', { name: /^Open gate to Cores/ }).click();
   await cold.waitForFunction(() => document.querySelector('.gate-seal-entry').dataset.sealPhase === 'idle', null, { timeout: 15000 });
   assert.equal(await cold.locator('.archive-viewport').getAttribute('data-chapter'), 'intro');
   await cold.unroute(missingCores);
-  await cold.getByRole('button', { name: 'Open Sesame?', exact: true }).click();
+  await cold.getByRole('button', { name: /^Open gate to Cores/ }).click();
   await cold.waitForFunction(() => {
     const root = document.querySelector('.archive-viewport');
     return root.dataset.chapter === 'cores' && root.classList.contains('chapter-settled') && root.dataset.chapterCopyPhase === 'idle';
