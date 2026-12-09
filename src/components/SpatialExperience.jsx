@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePortraitArtwork } from '../hooks/usePortraitArtwork.js';
-import { Moon, Sun, Leaf, Flower2, Snowflake, ChevronLeft, ChevronRight, BookOpen, Smartphone } from 'lucide-react';
+import { Moon, Sun, Leaf, Flower2, Snowflake, ChevronLeft, ChevronRight, BookOpen, Smartphone, Volume2, VolumeX } from 'lucide-react';
 import { getSeason, isLightAppearance, appearanceId } from '../data/themeAppearance.js';
 import {
   projectArchitectures,
@@ -18,6 +18,7 @@ import { useChapterRailEntrance } from '../hooks/useChapterRailEntrance.js';
 import { useChapterRailScroll } from '../hooks/useChapterRailScroll.js';
 import { useContourContentLayout } from '../hooks/useContourContentLayout.js';
 import { useHomeCompositionLayout } from '../hooks/useHomeCompositionLayout.js';
+import { useHomeSoundscape } from '../hooks/useHomeSoundscape.js';
 import { useTextMaterials } from '../hooks/useTextMaterials.js';
 import { useTextBrushHover } from '../hooks/useTextBrushHover.js';
 import { useAdaptiveTextContrast } from '../hooks/useAdaptiveTextContrast.js';
@@ -547,9 +548,10 @@ function ArchiveHeader({ profile, onIntro }) {
 
 const THEME_ICONS = { default: Moon, fall: Leaf, spring: Flower2, winter: Snowflake };
 
-function SpatialHud({ theme, onThemeChange, onThemeChosen }) {
+function SpatialHud({ theme, onThemeChange, onThemeChosen, soundState, onSoundToggle }) {
   const season = getSeason(theme);
   const light = isLightAppearance(theme);
+  const audible = soundState === 'enabled';
   const [tiltPermission, setTiltPermission] = useState('unrequested');
   const [showTiltPermission, setShowTiltPermission] = useState(false);
   useEffect(() => {
@@ -570,7 +572,7 @@ function SpatialHud({ theme, onThemeChange, onThemeChosen }) {
   return (
     <aside className="spatial-hud theme-switcher" aria-label="Theme selector">
       <div className="theme-switcher-wash" aria-hidden="true" />
-      <div className="theme-icon-row" role="group" aria-label="Choose theme">
+      <div className="theme-icon-row" role="group" aria-label="Appearance and sound">
         {spatialThemes.map((item) => {
           const Icon = THEME_ICONS[item.id];
           return (
@@ -597,6 +599,13 @@ function SpatialHud({ theme, onThemeChange, onThemeChosen }) {
             </span>
           </button>
         )}
+        <button type="button" className={audible ? 'scenic-sound-toggle active' : 'scenic-sound-toggle'}
+          aria-label="Scenic sound" aria-pressed={audible} onClick={onSoundToggle}>
+          {audible ? <Volume2 aria-hidden="true" strokeWidth={1.5} /> : <VolumeX aria-hidden="true" strokeWidth={1.5} />}
+          <span className="theme-icon-tooltip" role="tooltip">
+            {audible ? 'Mute scenic sound' : soundState === 'unavailable' ? 'Sound unavailable' : 'Enable scenic sound'}
+          </span>
+        </button>
       </div>
     </aside>
   );
@@ -1365,6 +1374,7 @@ export function SpatialExperience({
   }));
   const sceneRefs = useRef([]);
   const viewportRef = useRef(null);
+  const sound = useHomeSoundscape(viewportRef, portrait);
   useTextMaterials(viewportRef);
   useTextBrushHover(viewportRef);
   useAdaptiveTextContrast(viewportRef);
@@ -1457,9 +1467,11 @@ export function SpatialExperience({
         theme={theme}
         onThemeChange={setTheme}
         onThemeChosen={handleThemeChosen}
+        soundState={sound.state}
+        onSoundToggle={sound.toggle}
       />
       <ArchiveProgress activeIndex={activeIndex} />
-      <ScenicDiscoveries theme={theme} chapter={spatialChapters[activeIndex]?.id} ready={experienceVisible} portrait={portrait} />
+      <ScenicDiscoveries theme={theme} chapter={spatialChapters[activeIndex]?.id} ready={experienceVisible} portrait={portrait} onRipple={sound.playRipple} />
     </div>
   );
 }

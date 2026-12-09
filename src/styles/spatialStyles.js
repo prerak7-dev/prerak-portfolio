@@ -7375,6 +7375,10 @@ export const spatialStyles = `
     .archive-viewport .theme-switcher .theme-icon-row button { width: 44px; height: 44px; min-width: 44px; }
     .theme-switcher .theme-icon-row svg { width: 20px; height: 20px; }
   }
+  @media (max-width: 360px) {
+    .archive-viewport .spatial-hud.theme-switcher { max-width: calc(100vw - 8px); padding-inline: 2px; }
+    .scenic-sound-toggle .theme-icon-tooltip { left: auto; right: 0; transform: none; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .archive-app .archive-viewport .chapter-rail .chapter-rail-list button :is(strong, .chapter-celestial-marker) {

@@ -23,7 +23,7 @@ const styles = `
   @media (prefers-reduced-motion: reduce) { .scenic-discoveries { display: none; } }
 `;
 
-export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapter, ready, portrait }) {
+export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapter, ready, portrait, onRipple }) {
   const ref = useRef(null), triggerRef = useRef(null);
   const sceneIndex = SCENE_BY_CHAPTER[chapter] ?? 0;
   const targets = getScenicDiscoveries(sceneIndex, portrait);
@@ -51,6 +51,7 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
       if (scenicDiscoveryField.trigger(hit.target, hit.point, context, performance.now())) {
         layer.dataset.lastDiscovery = String(hit.target.kind);
         layer.dataset.discoveries = String(Number(layer.dataset.discoveries || 0) + 1);
+        if (chapter === 'intro') onRipple?.(hit.point);
       }
     };
     triggerRef.current = target => trigger({ target, point: { x: target.anchor[0], y: target.anchor[1] } });
@@ -115,7 +116,7 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
       window.removeEventListener('blur', interrupt); window.removeEventListener('keydown', escape);
       reduced.removeEventListener('change', visibility);
     };
-  }, [theme, chapter, ready, portrait, sceneIndex]);
+  }, [theme, chapter, ready, portrait, sceneIndex, onRipple]);
 
   return <div ref={ref} className="scenic-discoveries" aria-label="Water ripples">
     <style>{styles}</style>
