@@ -7,8 +7,7 @@ import {
   CHAPTER_NAVIGATION_BASE_DURATION_MS,
   CHAPTER_NAVIGATION_DURATION_PER_CHAPTER_MS,
   CHAPTER_NAVIGATION_MAX_DURATION_MS,
-  SCROLL_CHAPTER_DWELL_STRENGTH,
-  shapeBoundaryDwellProgress,
+  shapeScrollPassageProgress,
 } from '../utils/cinematicTiming.js';
 import {
   cinematicScrollEase,
@@ -27,10 +26,7 @@ function shapeScenePosition(rawScenePosition, chapterCount) {
 
   const chapter = Math.floor(clampedPosition);
   const localProgress = clampedPosition - chapter;
-  return chapter + shapeBoundaryDwellProgress(
-    localProgress,
-    SCROLL_CHAPTER_DWELL_STRENGTH,
-  );
+  return chapter + shapeScrollPassageProgress(localProgress);
 }
 
 function getMaxScroll() {
@@ -200,6 +196,10 @@ export function useSpatialNarrative(chapterCount) {
       lock: false,
       userData: { source: 'chapter-navigation', chapter: safeIndex },
     });
+    if (behavior === 'auto' && safeIndex !== activeIndexRef.current) {
+      activeIndexRef.current = safeIndex;
+      setActiveIndex(safeIndex);
+    }
   }, [chapterCount]);
 
   return { activeIndex, goToChapter };

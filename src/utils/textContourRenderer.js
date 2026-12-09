@@ -7,8 +7,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const bakedFields = new Map();
 let fieldBaker;
 let clients = 0;
-const fieldKey = (image, projection, source, width, height) => JSON.stringify([
-  image.currentSrc || image.src, source.seed, width, height,
+const fieldKey = (image, projection, source, width, height, atmospheric = false) => JSON.stringify([
+  image.currentSrc || image.src, source.seed, width, height, atmospheric,
   projection.left, projection.top, projection.width, projection.height,
 ]);
 const smooth = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
@@ -34,7 +34,7 @@ function createFieldBaker() {
     uniforms: {
       uGeometry: { value: null }, uViewport: { value: new THREE.Vector2() },
       uProjection: { value: new THREE.Vector4() }, uSource: { value: new THREE.Vector2() },
-      uSourceReach: { value: .72 }, uOriginFocus: { value: 0 }, uProgress: { value: 0 }, uInvert: { value: 0 },
+      uSourceReach: { value: .72 }, uOriginFocus: { value: 0 }, uProgress: { value: 0 }, uAtmospheric: { value: 0 },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
@@ -42,7 +42,7 @@ function createFieldBaker() {
       uniform vec2 uViewport;
       uniform vec4 uProjection;
       uniform vec2 uSource;
-      uniform float uSourceReach, uOriginFocus, uProgress, uInvert;
+      uniform float uSourceReach, uOriginFocus, uProgress, uAtmospheric;
       varying vec2 vUv;
       ${CONTOUR_NOISE_GLSL}
       void main() {
@@ -55,6 +55,12 @@ function createFieldBaker() {
         float localBank = mistNoise(vapor + uSource * 5.);
         float order = clamp(.46 + (localBank - .5) * .75
           + (ribbons - .5) * .18 + (contourOrder - .5) * .26, 0., 1.);
+        if (uAtmospheric > .5) {
+          float cloud = mistNoise(viewportPixel / 190. + uSource * 5.);
+          float drift = mistNoise(viewportPixel / 365. - uSource * 3.);
+          order = clamp(.47 + (cloud - .5) * .70 + (drift - .5) * .24
+            + (distance(local, uSource) - .5) * .085, 0., 1.);
+        }
         gl_FragColor = vec4(1., 1., 1., .08 + order * .84);
       }
     `,
@@ -65,7 +71,7 @@ function createFieldBaker() {
   renderer.compile(scene, camera);
   let texture;
   return {
-    bake(image, projection, sourceField, width, height) {
+    bake(image, projection, sourceField, width, height, atmospheric) {
       if (renderer.getContext().isContextLost()) throw new Error('Contour baker is awaiting graphics recovery');
       texture?.dispose();
       texture = new THREE.Texture(image);
@@ -83,6 +89,7 @@ function createFieldBaker() {
       u.uSourceReach.value = sourceField.sourceReach;
       u.uOriginFocus.value = sourceField.motif === 'gateway' ? 1 : 0;
       u.uProgress.value = .5;
+      u.uAtmospheric.value = Number(atmospheric);
       renderer.render(scene, camera);
       return canvas.toDataURL();
     },
@@ -92,11 +99,11 @@ function createFieldBaker() {
   };
 }
 
-function bakeField(image, projection, sourceField, width, height) {
-  const key = fieldKey(image, projection, sourceField, width, height);
+function bakeField(image, projection, sourceField, width, height, atmospheric = false) {
+  const key = fieldKey(image, projection, sourceField, width, height, atmospheric);
   if (bakedFields.has(key)) return bakedFields.get(key);
   fieldBaker ??= createFieldBaker();
-  const field = fieldBaker.bake(image, projection, sourceField, width, height);
+  const field = fieldBaker.bake(image, projection, sourceField, width, height, atmospheric);
   bakedFields.set(key, field);
   if (bakedFields.size > 16) bakedFields.delete(bakedFields.keys().next().value);
   return field;
@@ -125,11 +132,11 @@ export function createTextContourRenderer() {
   let viewport;
   let maskIndex = 0;
   return {
-    configure(image, projection, sourceField, width, height) {
+    configure(image, projection, sourceField, width, height, atmospheric = false) {
       viewport = { width, height };
       defs.querySelectorAll('mask, pattern').forEach(node => node.remove());
       liveMasks.clear();
-      field = bakeField(image, projection, sourceField, width, height);
+      field = bakeField(image, projection, sourceField, width, height, atmospheric);
     },
     draw(progress, channel = 'default', incomingProgress = progress) {
       const functions = channelFunctions(channel);
@@ -139,7 +146,7 @@ export function createTextContourRenderer() {
       functions[0].setAttribute('intercept', 7 * incomingFront + .5);
       functions[1].setAttribute('intercept', 1 - intercept);
     },
-    mask(rect, direction = 'incoming', scaleX = 1, scaleY = 1, channel = 'default') {
+    mask(rect, direction = 'incoming', scaleX = 1, scaleY = 1, channel = 'default', follow = channel === 'live-art') {
       channelFunctions(channel);
       const id = `${prefix}-mask-${++maskIndex}`;
       const mask = svgElement('mask', { id, maskUnits: 'userSpaceOnUse', x: -4, y: -4, width: rect.width / scaleX + 8, height: rect.height / scaleY + 8, 'mask-type': 'alpha' }, defs);
@@ -153,7 +160,7 @@ export function createTextContourRenderer() {
       }, pattern);
       svgElement('rect', { x: -4, y: -4, width: rect.width / scaleX + 8, height: rect.height / scaleY + 8, fill: `url(#${id}-field)`, filter: `url(#${prefix}-${channel}-${direction}-filter)` }, mask);
       const url = `url("#${id}")`;
-      if (channel === 'live-art') liveMasks.set(url, { pattern, image, scaleX, scaleY });
+      if (follow) liveMasks.set(url, { pattern, image, scaleX, scaleY });
       return url;
     },
     followMask(url, rect, width, height) {

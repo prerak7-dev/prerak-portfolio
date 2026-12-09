@@ -229,8 +229,11 @@ export const caseStudyStyles = `
     .archive-app .archive-viewport .chapter-rail[data-layout="compact"][data-case-rim="true"] {
       transform: translate3d(0, var(--case-rail-shift, 0px), 0) !important;
     }
+    .archive-viewport .chapter-rail[data-layout="compact"] .chapter-rail-list button {
+      translate: 0 var(--chapter-compact-flight-y, 0px);
+    }
     .archive-viewport .chapter-rail[data-layout="compact"][data-case-rim="true"] .chapter-rail-list button {
-      translate: 0 var(--case-rail-curve, 0px);
+      translate: 0 calc(var(--case-rail-curve, 0px) + var(--chapter-compact-flight-y, 0px));
     }
   }
   @media (orientation: portrait) and (max-height: 690px) {

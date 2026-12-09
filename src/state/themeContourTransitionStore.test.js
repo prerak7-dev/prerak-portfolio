@@ -120,7 +120,7 @@ test('theme transition completes even if the applyTheme callback never resolves'
   assert.equal(getThemeContourTransition().token, token);
 });
 
-test('a seal reveal continues without resetting background progress or skipping the navigation flight', () => {
+test('a seal carries its reveal into the normal chapter clock and commits copy immediately', () => {
   const { advance } = installFakeWindow();
   let visits = 0;
   startThemeContourTransition({
@@ -132,14 +132,15 @@ test('a seal reveal continues without resetting background progress or skipping 
   });
   assert.equal(getThemeContourTransition().progress, .58);
   assert.equal(getThemeContourTransition().linearProgress, 0, 'Satellites start at their actual Home pose');
-  assert(Math.abs(getThemeContourTransition().duration - 1260) < 1e-9);
+  assert.equal(getThemeContourTransition().duration, 3000);
+  assert.equal(visits, 1);
   advance(16);
   assert.equal(getThemeContourTransition().progress, .58);
   assert.equal(visits, 1);
-  advance(630);
+  advance(1500);
   assert(Math.abs(getThemeContourTransition().linearProgress - .5) < 1e-9);
-  assert(Math.abs(getThemeContourTransition().progress - .79) < 1e-9);
-  advance(631);
+  assert(Math.abs(getThemeContourTransition().progress - .706) < 1e-9);
+  advance(1501);
   assert.equal(getThemeContourTransition().active, false);
   assert.equal(getThemeContourTransition().progress, 1);
   assert.equal(visits, 1);

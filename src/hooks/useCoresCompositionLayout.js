@@ -48,6 +48,7 @@ export function useCoresCompositionLayout(ref, isActive) {
       const projection = registered ? readSceneImageProjection(image, fallback, innerWidth) : fallback;
       const layout = getCoresCompositionLayout(projection, innerWidth, innerHeight, {
         portrait, contentTop, headingHeight, atlasProjection: fallback,
+        desktop: matchMedia('(min-width: 1024px) and (min-height: 551px) and (pointer: fine)').matches && !portrait,
       });
       node.dataset.short = String(layout.short);
       node.dataset.portrait = String(portrait);

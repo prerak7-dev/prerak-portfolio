@@ -68,3 +68,15 @@ test('five atlas anchors fit the layout without competing hit targets', () => {
     });
   }
 });
+
+test('desktop enlarges each moon separately and keeps its caption inside the viewport', () => {
+  const projection = getSceneCoverProjection(1440, 900, 16 / 9);
+  const regular = getCoresCompositionLayout(projection, 1440, 900, { contentTop: 105, desktop: false });
+  const large = getCoresCompositionLayout(projection, 1440, 900, { contentTop: 105, desktop: true });
+  large.satellites.forEach((moon, i) => {
+    assert.equal(moon.size, regular.satellites[i].size * 1.5);
+    assert(moon.halo > moon.size);
+    assert(moon.left - moon.halo / 2 >= 0 && moon.left + moon.halo / 2 <= 1440);
+    assert(moon.top - moon.halo / 2 >= 0 && moon.top + moon.halo / 2 <= 900);
+  });
+});

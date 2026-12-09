@@ -1,9 +1,18 @@
+import { shapePassageProgress } from './cinematicTiming.js';
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 const ease = value => { const t = clamp(value, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
 
-export function interpolateRailLayout(from, to, progress, bounds) {
-  return createRailJourney(from, to, bounds)(progress);
+export function railFlightTiming(index, count, progress) {
+  const stagger = count > 1 ? .28 : 0;
+  const delay = stagger * index / Math.max(1, count - 1);
+  const phase = shapePassageProgress((progress - delay) / (1 - stagger), .55);
+  return phase * phase * (3 - 2 * phase);
+}
+
+export function interpolateRailLayout(from, to, progress, bounds, timing) {
+  return createRailJourney(from, to, bounds, timing)(progress);
 }
 
 export function createRailJourney(from, to, bounds, timing = ease) {
@@ -49,14 +58,17 @@ export function createRailJourney(from, to, bounds, timing = ease) {
   return progress => {
     if (progress <= 0) return from;
     if (progress >= 1) return to;
-    const angle = Math.PI * timing(progress);
-    const t = (1 - Math.cos(angle)) / 2;
-    const arc = Math.sin(angle);
-    return from.map((a, index) => ({
-      ...to[index],
-      x: a.x + (to[index].x - a.x) * t + bends[index].x * arc,
-      y: a.y + (to[index].y - a.y) * t + bends[index].y * arc,
-    }));
+    return from.map((a, index) => {
+      const phase = timing(progress, index);
+      const angle = Math.PI * phase;
+      const t = (1 - Math.cos(angle)) / 2;
+      const arc = phase <= 0 || phase >= 1 ? 0 : Math.sin(angle);
+      return {
+        ...to[index],
+        x: a.x + (to[index].x - a.x) * t + bends[index].x * arc,
+        y: a.y + (to[index].y - a.y) * t + bends[index].y * arc,
+      };
+    });
   };
 }
 

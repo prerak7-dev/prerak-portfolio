@@ -73,6 +73,7 @@ const THEME_PIGMENTS = Object.freeze({
   spring: Object.freeze([0.4, 0.58, 0.49]),
   winter: Object.freeze([0.5, 0.67, 0.75]),
 });
+const mistTint = theme => THEME_PIGMENTS[theme.replace(/-light$/, '')] || THEME_PIGMENTS.default;
 
 function smootherStep(value) {
   const progress = Math.min(1, Math.max(0, value));
@@ -114,7 +115,7 @@ const FRAGMENT_SHADER = `
   uniform vec4 uIncomingGrade;
   uniform vec3 uPigment;
   uniform float uApplyGrade;
-  uniform float uRevealLiveScene;
+  uniform float uAtmosphericPassage;
   uniform vec4 uOutgoingSeal;
   uniform vec4 uIncomingSeal;
   uniform vec2 uSealAngles;
@@ -251,12 +252,10 @@ const FRAGMENT_SHADER = `
       gradedIncoming = applyCssGrade(incomingColor.rgb, uIncomingGrade);
     }
 
-    // Reveal the final live painting, including its native framing and grading.
-    if (uRevealLiveScene > 0.5) {
-      gl_FragColor = vec4(gradedScene, sceneColor.a * sceneCoverage * (1.0 - handoff));
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      return;
+    if (uAtmosphericPassage > .5) {
+      vec2 mist = atmosphericPassage(local, uSource, uProgress, relief);
+      handoff = mist.x;
+      mistEdge = mist.y;
     }
 
     float sceneWeight = (1.0 - handoff) * sceneColor.a * sceneCoverage;
@@ -271,7 +270,8 @@ const FRAGMENT_SHADER = `
     float pigmentLuminance = max(0.08, dot(uPigment, vec3(0.2126, 0.7152, 0.0722)));
     vec3 luminousPigment = uPigment * (composedLuminance / pigmentLuminance);
     vec3 atmosphere = mix(vec3(composedLuminance + .11), luminousPigment + .065, .45);
-    composed = mix(composed, atmosphere, mistEdge * .27);
+    if (uAtmosphericPassage > .5) atmosphere = mix(vec3(mix(composedLuminance, .86, .46)), uPigment, .13);
+    composed = mix(composed, atmosphere, mistEdge * mix(.27, .31, uAtmosphericPassage));
     // Touch scrolling can rest a fraction of a pixel from a chapter boundary.
     // Fade the contour cover there, never the subjects' continuous animation.
     float actorCoverage = (outgoingActorCoverage * sceneWeight
@@ -333,7 +333,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reducedMotion = reducedQuery.matches;
     const initialGrade = THEME_GRADES[themeRef.current] || THEME_GRADES.default;
-    const initialPigment = THEME_PIGMENTS[themeRef.current] || THEME_PIGMENTS.default;
+    const initialPigment = mistTint(themeRef.current);
     let disposed = false;
     let frame = 0;
     let width = 1;
@@ -377,7 +377,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uIncomingGrade: { value: new THREE.Vector4(...initialGrade) },
         uPigment: { value: new THREE.Vector3(...initialPigment) },
         uApplyGrade: { value: 0 },
-        uRevealLiveScene: { value: 0 },
+        uAtmosphericPassage: { value: 0 },
         uOutgoingSeal: { value: new THREE.Vector4() },
         uIncomingSeal: { value: new THREE.Vector4() },
         uSealAngles: { value: new THREE.Vector2() },
@@ -605,6 +605,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       canvas.dataset.sealState = reason;
       delete canvas.dataset.sealRendering;
       delete canvas.dataset.dissolveSource;
+      delete canvas.dataset.dissolveMaterial;
       delete canvas.dataset.dissolveProgress;
       canvas.dataset.actorState = reason;
       delete canvas.dataset.caseFlight;
@@ -733,14 +734,15 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       canvas.dataset.actorSubjects = getPaintedSubjects(sceneIndex, image.naturalHeight > image.naturalWidth).map(subject => subject.name).join(',');
       delete canvas.dataset.sealRendering;
       delete canvas.dataset.dissolveSource;
+      delete canvas.dataset.dissolveMaterial;
       delete canvas.dataset.dissolveProgress;
     };
 
     const applyThemeGrades = (outgoingTheme, incomingTheme, progress = 0) => {
       const outgoingGrade = THEME_GRADES[outgoingTheme] || THEME_GRADES.default;
       const incomingGrade = THEME_GRADES[incomingTheme] || THEME_GRADES.default;
-      const outgoingPigment = THEME_PIGMENTS[outgoingTheme] || THEME_PIGMENTS.default;
-      const incomingPigment = THEME_PIGMENTS[incomingTheme] || THEME_PIGMENTS.default;
+      const outgoingPigment = mistTint(outgoingTheme);
+      const incomingPigment = mistTint(incomingTheme);
       material.uniforms.uOutgoingGrade.value.set(...outgoingGrade);
       material.uniforms.uIncomingGrade.value.set(...incomingGrade);
       material.uniforms.uPigment.value.set(
@@ -852,7 +854,6 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         envelope = 1;
         outgoingSceneIndex = themeTransition.sceneIndex;
         incomingSceneIndex = themeTransition.targetSceneIndex ?? themeTransition.sceneIndex;
-        // keep using the main watercolor material during theme transitions
       } else if (sealPreviewActive) {
         const geometryResource = requestResource(getCinematicGeometryAsset(themeRef.current, 0, 0));
         if (!geometryResource?.image) { clear('geometry-loading'); return; }
@@ -997,7 +998,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       }
       // Explicit handoffs compose both decoded snapshots for the entire passage.
       // The store releases this cover only after the native painting is ready.
-      material.uniforms.uRevealLiveScene.value = incomingIsHome && outgoingTheme === 'boot' ? 1 : 0;
+      const atmospheric = themeTransitionActive && (outgoingTheme === 'boot' || themeTransition.kind === 'theme');
+      material.uniforms.uAtmosphericPassage.value = Number(atmospheric);
       material.uniforms.uScene.value = outgoingTexture;
       material.uniforms.uIncomingScene.value = incomingTexture;
       material.uniforms.uGeometry.value = geometryTextures.get(geometryImage);
@@ -1029,6 +1031,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       trimTextures();
       canvas.dataset.sealRendering = 'background-dissolve';
       canvas.dataset.dissolveSource = sealPreviewActive ? 'seal' : themeTransitionActive ? themeTransition.kind : 'scroll';
+      canvas.dataset.dissolveMaterial = atmospheric ? 'mist-bank' : 'mist-contour';
       canvas.dataset.dissolveProgress = progress.toFixed(5);
       canvas.dataset.actorState = 'passage';
       canvas.dataset.actorDrawCalls = String(renderer.info.render.calls);

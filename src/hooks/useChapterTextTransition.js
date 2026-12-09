@@ -1,13 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { getSceneCoverProjection } from '../data/cinematicViewport.js';
 import { getCinematicGeometryAsset } from '../data/cinematicAssets.js';
+import { caseStudyMoonAsset } from '../data/caseStudyArt.js';
 import { getTracerSceneField } from '../data/tracerSceneFields.js';
 import { loadCinematicGeometryField } from '../utils/cinematicGeometryField.js';
+import { preloadImageUrl } from '../utils/preloadAssets.js';
 import { createTextContourRenderer } from '../utils/textContourRenderer.js';
 import { findTextTargets } from '../utils/textTargets.js';
 import { claimTextMask, releaseTextMask } from '../utils/textMaskOwnership.js';
 import { beginTracerContourTransition, maskTracerContourTransition, finishTracerContourTransition } from '../utils/tracerContourTransition.js';
 import { homeTextChoreography, TEXT_ENTRY_MS } from '../utils/textChoreography.js';
+import { shapePassageProgress } from '../utils/cinematicTiming.js';
 
 const COPY_SCOPE = '.archive-scene-stack, .lore-parchment';
 const SCENE_INDICES = [0, 1, 2, 3, 3, 4, 5];
@@ -50,8 +53,9 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const maskOwner = Symbol('chapter');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const restoreMasks = () => {
-      saved.forEach((_, node) => {
+      saved.forEach((mask, node) => {
         releaseTextMask(node, maskOwner);
+        rendererRef.current?.releaseMask(mask);
         delete node.dataset.chapterTextMask;
       });
       saved.clear();
@@ -93,14 +97,19 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       // Change position only behind the fully dissolved incoming face.
       identity.style.transform = timing.identityAtHeader ? '' : `translate3d(${identityOrigin.x}px, ${identityOrigin.y}px, 0)`;
       const rect = identity.getBoundingClientRect();
-      saved.set(identity, true);
       identity.dataset.chapterTextMask = 'true';
-      claimTextMask(identity, maskOwner, rendererRef.current.mask(rect, timing.identityDirection, 1, 1, 'identity'));
+      rendererRef.current.releaseMask(saved.get(identity));
+      const mask = rendererRef.current.mask(rect, timing.identityDirection, 1, 1, 'identity');
+      saved.set(identity, mask);
+      claimTextMask(identity, maskOwner, mask);
       identityMaskKey = key;
     };
     const draw = () => {
       const renderer = rendererRef.current;
       renderer.draw(progress);
+      for (const [node, mask] of saved) {
+        if (node.hasAttribute('data-chapter-contour-art')) renderer.followMask(mask, node.getBoundingClientRect(), node.offsetWidth, node.offsetHeight);
+      }
       if (!homeEntry) return;
       const timing = homeTextChoreography(elapsed, copy.initial);
       for (const channel of ['identity', 'role', 'motto']) renderer.draw(timing[channel], channel);
@@ -113,21 +122,22 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const maskTargets = () => {
       const renderer = rendererRef.current;
       const targets = findTextTargets(root).filter(node => !(identityHandoffRef.current && node.closest('.archive-identity')));
-      targets.push(...root.querySelectorAll('.contour-cores [data-contour-visual]'));
+      targets.push(...root.querySelectorAll('[data-chapter-contour-art], .contour-cores [data-contour-visual]:not([data-chapter-contour-art] *)'));
       if (!identityOrigin && identityHandoffRef.current && identity) targets.push(identity);
       for (const node of targets) {
         if ((!copy.initial && node !== identity && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;
         if (node.closest('.archive-scene[aria-hidden="true"]')) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
-        saved.set(node, true);
         node.dataset.chapterTextMask = 'true';
         const sx = rect.width / (node.offsetWidth || rect.width);
         const sy = rect.height / (node.offsetHeight || rect.height);
         const channel = !homeEntry || node === identity ? 'default'
           : node.closest('.intro-role-orbit, .intro-actions') ? 'role'
             : node.closest('.intro-manifesto, .intro-gate-entry, .lore-parchment') ? 'motto' : 'default';
-        claimTextMask(node, maskOwner, renderer.mask(rect, copy.phase === 'exiting' ? 'outgoing' : 'incoming', sx, sy, channel));
+        const mask = renderer.mask(rect, copy.phase === 'exiting' ? 'outgoing' : 'incoming', sx, sy, channel, node.hasAttribute('data-chapter-contour-art'));
+        saved.set(node, mask);
+        claimTextMask(node, maskOwner, mask);
       }
     };
     const configure = () => {
@@ -161,7 +171,13 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       if (reduced.matches) { finish(); return; }
       beginTracerContourTransition(root, tracerOwner.current, copy.phase === 'exiting' ? 'outgoing' : 'incoming');
       try {
-        const loaded = await loadCinematicGeometryField(getCinematicGeometryAsset(latest.current.theme, SCENE_INDICES[copy.index], 0));
+        const sceneIndex = SCENE_INDICES[copy.index];
+        const theme = latest.current.theme;
+        const [loaded] = await Promise.all([
+          loadCinematicGeometryField(getCinematicGeometryAsset(theme, sceneIndex, 0)),
+          copy.phase === 'entering' && [1, 2].includes(sceneIndex)
+            ? preloadImageUrl(`${import.meta.env.BASE_URL}${caseStudyMoonAsset(theme)}`) : null,
+        ]);
         if (copy.initial) await document.fonts.ready;
         if (disposed) return;
         resource = loaded;
@@ -172,7 +188,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         const started = performance.now();
         const tick = now => {
           elapsed = now - started;
-          progress = Math.min(1, elapsed / (copy.phase === 'exiting' ? 650 : TEXT_ENTRY_MS));
+          progress = shapePassageProgress(elapsed / (copy.phase === 'exiting' ? 650 : TEXT_ENTRY_MS));
           draw();
           root.dataset.chapterCopyProgress = progress.toFixed(3);
           if (elapsed < duration) frame = requestAnimationFrame(tick);

@@ -12,6 +12,23 @@ export const CONTOUR_NOISE_GLSL = `
     return mix(mix(hash21(cell), hash21(cell + vec2(1., 0.)), weight.x),
       mix(hash21(cell + vec2(0., 1.)), hash21(cell + vec2(1., 1.)), weight.x), weight.y);
   }
+
+  vec2 atmosphericPassage(vec2 point, vec2 source, float progress, float relief) {
+    // Coherent drift at cloud scale, with the scene contours only steering
+    // the outer shoulders. Fine grain in the geometry cannot create flecks.
+    vec2 drift = vec2(.16, -.12) * progress;
+    float billow = mistNoise(point * vec2(4.2, 6.0) + drift + source * 4.0);
+    float folds = mistNoise(point * vec2(8.0, 10.0) - drift * 2.0 + billow * .65);
+    float distanceToSource = clamp(length((point - source) * vec2(1., .82)), 0., 1.);
+    float order = .30 + .31 * distanceToSource + (billow - .5) * .34
+      + (folds - .5) * .10 + (.5 - relief) * .035;
+    float bank = mix(-.09, 1.10, progress) - order;
+    float spread = .16 + .055 * billow;
+    float handoff = mix(smoothstep(-spread, spread, bank) * smoothstep(0., .06, progress),
+      1., smoothstep(.94, 1., progress));
+    float crest = (1. - smoothstep(spread * .22, spread * 1.6, abs(bank))) * (.62 + billow * .38);
+    return vec2(handoff, crest * sin(3.14159265 * progress));
+  }
 `;
 
 export const CONTOUR_HANDOFF_GLSL = `

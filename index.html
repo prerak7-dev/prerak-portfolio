@@ -6,7 +6,6 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./lore-guide-favicon-watercolor-v2.png" />
     <link rel="preload" as="image" href="./cinematic/painted-v1/default/light/home.webp" media="not all and (max-width: 1100px) and (orientation: portrait)" fetchpriority="high" />
     <link rel="preload" as="image" href="./cinematic/painted-v1/default/light/portrait/home.webp" media="(max-width: 1100px) and (orientation: portrait)" fetchpriority="high" />
-    <link rel="preload" as="image" href="./cinematic/painted-v1/ui/loader-brush.webp" />
     <meta name="theme-color" content="#080806" />
     <meta name="description" content="Prerak Pandey - backend and full-stack engineer building game-technology systems, Unreal tooling, pipelines, and telemetry platforms." />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'none'" />
@@ -23,6 +22,11 @@
         syntax: "<number>";
         inherits: true;
         initial-value: 0;
+      }
+      @property --boot-mist-travel {
+        syntax: "<percentage>";
+        inherits: false;
+        initial-value: 0%;
       }
       #boot-loader {
         --boot-progress: 0;
@@ -59,7 +63,8 @@
       .boot-copy {
         position: relative;
         min-width: 0;
-        transition: opacity 650ms ease, translate 800ms cubic-bezier(.16,.8,.22,1);
+        mask-image: radial-gradient(ellipse 75% 125% at calc(48% - var(--boot-mist-travel)) 45%, #000 42%, transparent 100%);
+        transition: --boot-mist-travel 430ms cubic-bezier(.4,0,.55,1), opacity 430ms ease-in;
       }
       .boot-copy-content { position: relative; display: grid; gap: 8px; }
       .boot-kicker, .boot-status {
@@ -90,7 +95,11 @@
         content: "";
         position: absolute;
         inset: 0;
-        background: url("%BASE_URL%cinematic/painted-v1/ui/loader-brush.webp") center / 100% 100% no-repeat;
+        background:
+          radial-gradient(ellipse 54% 44% at 32% 58%, #657b8d 6%, transparent 100%),
+          radial-gradient(ellipse 55% 32% at 65% 43%, #80929c 4%, transparent 100%),
+          radial-gradient(ellipse 51% 26% at 49% 52%, #fff 4%, transparent 100%);
+        filter: blur(3px);
       }
       .boot-paint-progress::before { opacity: .15; }
       .boot-paint-progress i {
@@ -109,7 +118,7 @@
       #boot-loader.is-transitioning .boot-copy,
       #boot-loader.is-complete .boot-copy {
         opacity: 0;
-        translate: 0 8px;
+        --boot-mist-travel: 126%;
       }
       @media (max-width: 620px) {
         .boot-ritual { bottom: max(9vh, 42px); }
@@ -139,7 +148,7 @@
           <div class="boot-copy-content">
             <p class="boot-kicker">A passage through the archive</p>
             <div class="boot-copy-heading">
-              <span id="boot-progress-label">Laying the first wash</span>
+              <span id="boot-progress-label">Gathering the mist</span>
               <strong id="boot-progress">000</strong>
             </div>
             <div id="boot-progress-track" class="boot-paint-progress" role="progressbar"

@@ -19,6 +19,7 @@ APPEARANCE_PROPERTIES.push('opacity', 'text-wrap-mode', 'text-wrap-style', 'flex
 APPEARANCE_PROPERTIES.push('background-color', 'border', 'border-radius', 'appearance', 'outline', 'box-shadow');
 APPEARANCE_PROPERTIES.push('object-fit', 'object-position');
 APPEARANCE_PROPERTIES.push('background-origin', 'font-synthesis');
+APPEARANCE_PROPERTIES.push('fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'paint-order');
 
 function layoutBox(node) {
   const style = getComputedStyle(node);
@@ -60,7 +61,7 @@ function freezeAppearance(source, clone) {
     const style = getComputedStyle(original);
     for (const property of APPEARANCE_PROPERTIES) copy.style.setProperty(property, style.getPropertyValue(property), 'important');
     copy.removeAttribute('id');
-    copy.removeAttribute('href');
+    if (copy instanceof HTMLAnchorElement) copy.removeAttribute('href');
     copy.removeAttribute('aria-live');
     copy.style.setProperty('animation', 'none', 'important');
     copy.style.setProperty('transition', 'none', 'important');
@@ -85,6 +86,7 @@ export function useTextMaterials(ref) {
     let localPhase = null;
     let localChange = null;
     let loading = false;
+    let mistProgress = 0;
     const pendingChanges = new Map();
     const ghosts = new Map();
     const savedMasks = new Map();
@@ -120,6 +122,7 @@ export function useTextMaterials(ref) {
       layer?.remove(); layer = null;
       savedMasks.forEach((_, node) => releaseTextMask(node, maskOwner));
       savedMasks.clear();
+      mistProgress = 0;
       for (const [node, { masks }] of liveArtwork) {
         for (const [layer, mask] of masks) {
           releaseTextMask(layer, maskOwner);
@@ -164,7 +167,7 @@ export function useTextMaterials(ref) {
       const width = window.innerWidth;
       const height = window.innerHeight;
       const projection = readSceneImageProjection(root.querySelector(SCENE_IMAGES[state.sceneIndex]), getSceneCoverProjection(width, height), width);
-      renderer.configure(state.geometryImage, projection, getTracerSceneField(state.fromTheme, state.sceneIndex), width, height);
+      renderer.configure(state.geometryImage, projection, getTracerSceneField(state.fromTheme, state.sceneIndex), width, height, state.kind === 'theme');
     };
     const handoffLiveArtwork = state => {
       for (const node of root.querySelectorAll('[data-live-contour-art]')) {
@@ -202,7 +205,17 @@ export function useTextMaterials(ref) {
       }
     }
     const paint = state => {
-      renderer.draw(state.progress, 'default', state.kind === 'theme' ? Math.pow(state.progress, 1.2) : state.progress);
+      const themeChange = state.kind === 'theme';
+      if (themeChange) {
+        // Do not uncover live text with old adaptive colors. Both faces share
+        // the small initial hold, then ramp into the same theme clock.
+        const ready = root.dataset.mistThemeReady === state.toTheme || state.progress > .58;
+        const target = ready ? state.progress : Math.min(.13, state.progress);
+        mistProgress = Math.min(target, mistProgress + .065);
+        if (state.progress >= .97) mistProgress = state.progress;
+      }
+      const progress = themeChange ? mistProgress : state.progress;
+      renderer.draw(progress, 'default', themeChange ? Math.pow(progress, 1.13) : progress);
       if (liveArtwork.size) {
         const moving = [...liveArtwork].filter(([, artwork]) => artwork.follows)
           .map(([node, artwork]) => ({ ...artwork, rect: node.getBoundingClientRect() }));

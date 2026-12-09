@@ -10,7 +10,7 @@ import { subscribeThemeContourTransition } from '../state/themeContourTransition
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
 import { setCachedStyleProperty, toggleCachedClass } from '../utils/motionPerformance.js';
 import { NAV_COMPACT_QUERY, NAV_LANDSCAPE_QUERY } from '../utils/homeCompositionLayout.js';
-import { createRailJourney, interpolateRailLayout, separateRailItems } from '../utils/chapterRailLayout.js';
+import { createRailJourney, interpolateRailLayout, railFlightTiming, separateRailItems } from '../utils/chapterRailLayout.js';
 import { CHAPTER_RAIL_SCROLL_STEP, fitScrollableRail, getChapterRailCapacity, getRailEdgeReveal } from '../utils/chapterRailScroll.js';
 import { createChapterRailEdgeMasks } from '../utils/chapterRailEdgeMasks.js';
 
@@ -157,6 +157,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
     const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let labelSizes = [];
     const projectionNodes = new Map();
+    const flightTiming = (progress, index) => railFlightTiming(index, itemCount, progress);
     const cancelFlights = () => {
       flights.forEach(flight => flight.cancel());
       flights = [];
@@ -220,10 +221,18 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       if (!isContour) {
         cancelFlights();
         edgeMasks.reset();
-        itemRefs.current.forEach(item => { item.style.visibility = ''; item.inert = false; item.removeAttribute('aria-hidden'); });
+        const passage = navigation?.progress ?? getStageTransition(scenePosition).mix;
+        const moving = !reducedQuery.matches && passage > 0 && passage < 1;
+        rail.dataset.motionProgress = passage.toFixed(4);
+        rail.dataset.motionSource = navigation ? 'chapter' : 'scroll';
+        itemRefs.current.forEach((item, index) => {
+          item.style.visibility = ''; item.inert = false; item.removeAttribute('aria-hidden');
+          const lift = moving ? -8 * Math.sin(Math.PI * flightTiming(passage, index)) : 0;
+          setCachedStyleProperty(item, '--chapter-compact-flight-y', `${lift.toFixed(2)}px`);
+        });
         if (navigation) { navigation.journey = null; navigation.items = []; }
         alignPortrait(surface);
-        rail.dataset.moving = String(Boolean(surface && focus < 1));
+        rail.dataset.moving = String(moving || Boolean(surface && focus < 1));
         if (surface && !reducedQuery.matches && !document.hidden) scheduleRender();
         return;
       }
@@ -296,14 +305,16 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
           cancelFlights();
           navigation.items = from;
           navigation.destination = to;
-          navigation.journey = createRailJourney(from, to, bounds);
+          navigation.journey = createRailJourney(from, to, bounds, flightTiming);
         }
         const progress = reducedQuery.matches ? 1 : clamp((transition.mix - navigation.segmentStart) / (1 - navigation.segmentStart || 1));
-        const follow = cinematicSmootherStep(progress);
-        const drift = to.map((item, index) => ({
-          x: (item.x - navigation.destination[index].x) * follow,
-          y: (item.y - navigation.destination[index].y) * follow,
-        }));
+        const drift = to.map((item, index) => {
+          const follow = cinematicSmootherStep(flightTiming(progress, index));
+          return {
+            x: (item.x - navigation.destination[index].x) * follow,
+            y: (item.y - navigation.destination[index].y) * follow,
+          };
+        });
         buttons = navigation.journey(progress).map((item, index) => ({
           ...item,
           x: item.x + drift[index].x,
@@ -326,7 +337,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         if (flights.length) { baseButtons = from; flightDrift = drift; }
       } else {
         cancelFlights();
-        buttons = interpolateRailLayout(from, to, transition.mix, bounds);
+        buttons = interpolateRailLayout(from, to, reducedQuery.matches ? Math.round(transition.mix) : transition.mix, bounds, flightTiming);
       }
       const moving = (transition.mix > 0 && transition.mix < 1) || Boolean(surface && focus < 1);
       if (rail.dataset.moving !== String(moving)) rail.dataset.moving = String(moving);

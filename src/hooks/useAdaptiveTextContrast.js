@@ -5,6 +5,7 @@ import { chooseReadableInk, inkRgb, sampleInkField, stabilizeInkWash, washOpacit
 import { mergeBrushLines } from '../utils/textBrushGeometry.js';
 import { isPaintingReady } from '../utils/paintingReadiness.js';
 import { celestialMist } from '../styles/celestialMist.js';
+import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
 
 const IMAGES = {
   intro: '.gateway-sequence-preloads img', cores: '.cores-plate img', projects: '.systems-plate img',
@@ -40,8 +41,10 @@ export function useAdaptiveTextContrast(ref) {
     let refreshCount = 0;
     let settleTimer = 0;
     let scrollingUntil = 0;
+    let pendingTheme;
+    const imageKey = image => image.currentSrc || image.src;
     const fieldFor = image => {
-      const key = image.currentSrc;
+      const key = imageKey(image);
       if (fields.has(key)) return fields.get(key);
       if (pendingFields.has(key)) return null;
       // One small readback per decoded painting, never the animated WebGL canvas.
@@ -73,22 +76,26 @@ export function useAdaptiveTextContrast(ref) {
     const refresh = () => {
       frame = 0;
       if (disposed || forced.matches) return;
-      const image = root.querySelector(IMAGES[root.dataset.chapter] || IMAGES.intro);
+      const liveImage = root.querySelector(IMAGES[root.dataset.chapter] || IMAGES.intro);
+      const theme = [...root.classList].find(name => name.startsWith('theme-'))?.slice(6) || 'default';
+      if (pendingTheme && pendingTheme.toTheme !== theme) return;
+      const painting = pendingTheme?.toImage;
+      const image = painting || (isPaintingReady(liveImage) ? liveImage : null);
       // React commits the palette before the decoded plate changes. Never lock
       // incoming ink to the outgoing light/dark painting during that interval.
-      if (!isPaintingReady(image)) return;
+      if (!image) return;
       // Keep outgoing pigment frozen with its painting; prepare the next face on entry.
       if (root.dataset.chapterCopyPhase === 'exiting' || root.dataset.textContentPhase === 'exiting') return;
-      const theme = [...root.classList].find(name => name.startsWith('theme-'))?.slice(6) || 'default';
       const season = theme.replace('-light', '');
       const palette = TEXT_MATERIALS[theme] || TEXT_MATERIALS.default;
       const opposite = TEXT_MATERIALS[theme.endsWith('-light') ? season : `${season}-light`];
       let field;
       try { field = fieldFor(image); } catch { return; }
       if (!field) return;
-      const projection = readSceneImageProjection(image, null, innerWidth);
+      const projection = readSceneImageProjection(liveImage, null, innerWidth);
       if (!projection) return;
-      const sceneKey = `${image.currentSrc}:${theme}:${Object.values(projection).map(Math.round).join(':')}`;
+      const source = imageKey(image);
+      const sceneKey = `${source}:${theme}:${Object.values(projection).map(Math.round).join(':')}`;
       const sampleLines = line => {
         const samples = [];
         const columns = Math.max(2, Math.ceil(line.width / 12));
@@ -109,7 +116,7 @@ export function useAdaptiveTextContrast(ref) {
         const style = getComputedStyle(node);
         if (style.visibility === 'hidden' || style.display === 'none') return [];
         const kind = node.matches('[aria-pressed="true"], .contour-eyebrow') ? 'accent' : node.dataset.textMaterial === 'display-ink' ? 'face' : 'ink';
-        const identity = `${theme}:${image.currentSrc}:${kind}:${node.textContent}`;
+        const identity = `${theme}:${source}:${kind}:${node.textContent}`;
         const key = `${sceneKey}:${identity}:${[rect.left, rect.top, rect.width, rect.height].map(Math.round).join(':')}`;
         const previous = applied.get(node);
         if (previous?.key === key) return [];
@@ -126,7 +133,7 @@ export function useAdaptiveTextContrast(ref) {
       const paintStart = performance.now();
       let painted = 0;
       for (const { node, rect, kind, key, identity, previous, icon, lines, samples } of measurements) {
-        if (painted && performance.now() - paintStart > 6) { schedule(); break; }
+        if (!pendingTheme && painted && performance.now() - paintStart > 6) { schedule(); break; }
         const continuing = previous?.identity === identity;
         const choice = continuing ? previous.choice : chooseReadableInk(samples.flat(), inkRgb(palette[kind]), inkRgb(opposite[kind]),
           inkRgb(TEXT_MATERIALS[`${season}-light`].halo), inkRgb(TEXT_MATERIALS[season].halo));
@@ -138,7 +145,7 @@ export function useAdaptiveTextContrast(ref) {
         node.style.setProperty('--adaptive-ink-paper', rgb(choice.paper));
         node.dataset.adaptiveInk = icon ? 'control' : 'text';
         node.dataset.inkTheme = theme;
-        node.dataset.inkPainting = image.currentSrc;
+        node.dataset.inkPainting = source;
         const images = [], sizes = [], positions = [], opacities = [], transitions = [];
         const sx = rect.width / (node.offsetWidth || rect.width);
         const sy = rect.height / (node.offsetHeight || rect.height);
@@ -175,6 +182,7 @@ export function useAdaptiveTextContrast(ref) {
       for (const node of applied.keys()) if (!node.isConnected) applied.delete(node);
       // Regression checks verify this counter remains unchanged while idle.
       root.dataset.inkRefresh = String(++refreshCount);
+      if (pendingTheme) root.dataset.mistThemeReady = theme;
       if (painted) root.dispatchEvent(new Event('adaptive-ink-refresh'));
     };
     // Layout hooks place chapter copy in the first frame. Sample its final boxes
@@ -182,6 +190,20 @@ export function useAdaptiveTextContrast(ref) {
     const schedule = () => {
       if (!disposed && !frame) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(refresh); });
     };
+    const unsubscribe = subscribeThemeContourTransition(state => {
+      if (state.active && state.kind === 'theme' && state.fromTheme !== 'boot' && state.toImage?.naturalWidth) {
+        if (pendingTheme?.token === state.token) return;
+        pendingTheme = { token: state.token, toTheme: state.toTheme, toImage: state.toImage };
+        delete root.dataset.mistThemeReady;
+        if (!forced.matches) {
+          try { fieldFor(state.toImage); } catch { /* The authored colors remain available. */ }
+        }
+      } else if (pendingTheme) {
+        pendingTheme = null;
+        delete root.dataset.mistThemeReady;
+        schedule();
+      }
+    });
     const observer = new MutationObserver(records => {
       if (records.some(record => !record.target.closest?.(EXCLUDED)
         && (record.type !== 'attributes' || record.oldValue !== record.target.getAttribute(record.attributeName)))) schedule();
@@ -202,12 +224,13 @@ export function useAdaptiveTextContrast(ref) {
     document.fonts.ready.then(schedule);
     schedule();
     return () => {
-      disposed = true; cancelAnimationFrame(frame); clearTimeout(settleTimer); observer.disconnect();
+      disposed = true; unsubscribe(); cancelAnimationFrame(frame); clearTimeout(settleTimer); observer.disconnect();
       root.removeEventListener('load', schedule, true);
       root.removeEventListener('scroll', settle, true);
       root.removeEventListener('contour-reading-refresh', schedule);
       window.removeEventListener('resize', schedule); forced.removeEventListener('change', preference);
       [...applied.keys()].forEach(clear); delete root.dataset.inkRefresh;
+      delete root.dataset.mistThemeReady;
     };
   }, [ref]);
 }

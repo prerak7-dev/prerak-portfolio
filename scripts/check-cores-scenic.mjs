@@ -48,8 +48,7 @@ const inspect = async page => {
     const buttons = [...scene.querySelectorAll('.core-sun')];
     const heading = scene.querySelector('.cores-chapter-heading');
     const detail = scene.querySelector('.core-detail');
-    // The feathered wash extends intentionally past the text bounds.
-    const overflow = node => Math.max(0, ...[...node.children].map(child =>
+    const overflow = node => Math.max(0, ...[...node.children].filter(child => !child.matches('.core-mist-veil')).map(child =>
       box(child).bottom - box(node).bottom));
     return {
       labels: buttons.map(node => ({ box: box(node), text: box(node.querySelector('.core-sun-name')) })),
@@ -58,7 +57,7 @@ const inspect = async page => {
       passage: heading.querySelector('p').textContent,
       font: getComputedStyle(heading.querySelector('h2')).fontFamily,
       subtitleFont: getComputedStyle(heading.querySelector('p')).fontFamily,
-      wash: getComputedStyle(heading, '::before').filter,
+      wash: getComputedStyle(heading.querySelector('.core-mist-veil')).filter,
       engravings: [...scene.querySelectorAll('.core-sun-engraving')].map(node => node.textContent),
       moons: [...scene.querySelectorAll('.core-satellite')].map(node => ({
         label: node.querySelector('button').getAttribute('aria-label'),
@@ -111,7 +110,9 @@ const inspect = async page => {
 };
 
 try {
-  for (const [width, height] of process.argv.includes('--atlas-only') ? [] : [[1440, 900], [390, 844], [320, 568], [844, 390], [568, 320], [768, 1024]]) {
+  const dismissalOnly = process.argv.includes('--dismiss-only');
+  const layouts = dismissalOnly ? [[390, 844]] : [[1440, 900], [390, 844], [320, 568], [844, 390], [568, 320], [768, 1024]];
+  for (const [width, height] of process.argv.includes('--atlas-only') ? [] : layouts) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width < 1000 });
     await enter(page);
     for (let index = 0; index < 3; index++) {
@@ -130,8 +131,11 @@ try {
     assert(stats.channels.some(channel => channel.stdev > 20), 'Blank scene');
     if (width === 390) {
       await page.getByRole('button', { name: 'Love, Agape' }).tap();
-      await page.getByText('Agape', { exact: true }).waitFor();
+      await page.getByText('Care for others without making that care something they have to earn.').waitFor();
       await inspect(page);
+      const headingBox = await page.locator('.cores-chapter-heading h2').boundingBox();
+      await page.touchscreen.tap(headingBox.x + headingBox.width / 2, headingBox.y + headingBox.height / 2);
+      await page.waitForFunction(() => !document.querySelector('.core-detail').textContent);
     }
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.core-detail').textContent);
@@ -153,14 +157,15 @@ try {
   const love = page.getByRole('button', { name: 'Love, Agape' });
   const target = await love.boundingBox();
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
-  await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('#core-moon-4 .core-atlas-moon')).scale) > 1.10);
-  await page.getByText('Agape', { exact: true }).waitFor();
+  await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('#core-moon-4 .core-moon-assembly')).scale) > 1.05);
+  await page.getByText('Care for others without making that care something they have to earn.').waitFor();
   await idle(page);
   await page.screenshot({ path: `${output}/atlas-dark.png` });
   assert.deepEqual(await anchors(), fixed, 'The moons drifted off their anchors');
   const layerTravel = () => stage.evaluate(node => parseFloat(node.style.getPropertyValue('--atlas-depth-x')));
   await page.mouse.move(1420, 410);
   await page.waitForFunction(() => parseFloat(document.querySelector('.core-atlas').style.getPropertyValue('--atlas-depth-x')) > 2);
+  await page.waitForFunction(() => !document.querySelector('.core-detail').textContent);
   const rightTravel = await layerTravel();
   await page.mouse.move(20, 410);
   await page.waitForFunction(() => parseFloat(document.querySelector('.core-atlas').style.getPropertyValue('--atlas-depth-x')) < -2);
@@ -189,8 +194,9 @@ try {
   assert.equal(handoff.cloned, false, 'Theme dissolve produced a frozen copy of a moon');
   await idle(page);
   await page.screenshot({ path: `${output}/atlas-light.png` });
-  if (process.argv.includes('--atlas-only')) {
-    console.log('PASS: registered anchors, floating spin, hover zoom, front parallax, and live theme masks');
+  if (process.argv.includes('--atlas-only') || dismissalOnly) {
+    assert.deepEqual(errors, []);
+    console.log('PASS: pointer exit, orbital anchors, floating spin, hover zoom, front parallax, and live theme masks');
     await page.close();
   } else {
   await page.keyboard.press('Escape');
@@ -201,8 +207,6 @@ try {
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.textContentPhase === 'entering');
   assert(await details(page).evaluate(node => getComputedStyle(node).maskImage.includes('text-contour-')), 'Missing contour entry');
   await selected(page, 0);
-  await page.mouse.move(500, 100);
-  assert.match(await details(page).innerText(), /Trust what is possible/, 'Details disappear when leaving the title');
   await hoverCore(page, 1);
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.textContentPhase === 'exiting');
   const outgoing = await page.locator('.text-contour-ghosts').innerText();
@@ -211,6 +215,11 @@ try {
   await hoverCore(page, 2);
   await selected(page, 2);
   assert.match(await details(page).innerText(), /Stay curious/, 'Rapid hover did not keep the latest selection');
+  await page.mouse.move(500, 100);
+  await page.waitForFunction(() => !document.querySelector('.core-detail').textContent);
+  await idle(page);
+  await hoverCore(page, 2);
+  await selected(page, 2);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.core-detail').textContent);
   await idle(page);
@@ -231,8 +240,9 @@ try {
     for (let mode = 0; mode < 2; mode++) {
       await page.getByRole('switch', { name: 'Light appearance' }).click();
       await idle(page);
+      await page.waitForFunction(() => !document.querySelector('.core-detail').textContent);
       await inspect(page);
-      assert.match(await details(page).innerText(), /Stay curious/, 'Theme change lost the selected core');
+      assert.equal(await details(page).count(), 0, 'Clicking the theme switch outside the Cores clears its description');
     }
   }
   for (const [width, height] of [[1200, 600], [1920, 1080], [390, 844], [844, 390], [320, 568], [568, 320]]) {

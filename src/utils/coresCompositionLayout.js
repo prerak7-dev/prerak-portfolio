@@ -14,7 +14,7 @@ const PORTRAIT_MOONS = [[.13, .20], [.39, .17], [.24, .80], [.85, .72], [.65, .2
 const COMPACT_MOONS = [[.12, .14], [.30, .75], [.47, .29], [.88, .70], [.68, .23]];
 const SHORE_MOONS = [[.12, .14], [.29, .82], [.47, 0], [.52, 1], [.70, .23]];
 
-export function getCoresCompositionLayout(projection, width, height, { portrait, contentTop, headingHeight, atlasProjection = projection }) {
+export function getCoresCompositionLayout(projection, width, height, { portrait, contentTop, headingHeight, atlasProjection = projection, desktop = !portrait && height > 550 }) {
   const short = height <= (portrait ? 680 : 550);
   const margin = portrait || short ? 20 : 48;
   const labelWidth = portrait ? Math.min(144, width / 3 - 12) : short ? 136 : 196;
@@ -58,8 +58,9 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
   const satellites = ATLAS_MOONS.map(([px, py, desktopSize], index) => {
     const love = index === 4;
     const size = portrait ? (short ? (love ? 43 : 24 + index * 2) : (love ? 57 : 28 + index * 2))
-      : short ? (love ? 43 : 24 + index * 2) : desktopSize;
-    const hit = Math.max(44, size + 10);
+      : short ? (love ? 43 : 24 + index * 2) : desktopSize * (desktop ? 1.5 : 1);
+    const hit = Math.max(44, size + (desktop ? 33 : 14));
+    const halo = size + (desktop ? 40 : 30);
     let x = atlasProjection.left + px * atlasProjection.width;
     let y = Math.max(contentTop + hit / 2 + (love ? 7 : 1), atlasProjection.top + py * atlasProjection.height);
     if (portrait) {
@@ -73,12 +74,23 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
       x = u * width;
       y = contentTop + hit / 2 + 12 + v * (height <= 360 ? 26 : 50);
     } else if (index < 2) {
-      x = Math.max(x, heading.left + heading.width + hit / 2 + 20);
+      x = Math.max(x, heading.left + heading.width + halo / 2 + (desktop ? 37 : 16));
       if (index === 1) y = Math.max(y, contentTop + 75);
     } else if (index === 2) {
-      y = Math.max(y, heading.top + heading.height + hit / 2 + 14);
+      y = Math.max(y, heading.top + heading.height + halo / 2 + (desktop ? 31 : 14));
+    } else if (desktop && love) {
+      x = Math.min(x, detail.left - halo / 2 - 12);
     }
-    return { left: clamp(x, hit / 2 + 8, width - hit / 2 - 8), top: y, size, hit };
+    return { left: clamp(x, hit / 2 + 8, width - hit / 2 - 8), top: y, size, hit, halo,
+      'label-size': 140 * (desktop ? 13 : 10) / halo, 'greek-size': 140 * (desktop ? 11 : 9) / halo };
   });
+  if (desktop) {
+    const stagger = (upper, lower) => {
+      const clearance = (upper.halo + lower.halo) / 2 + 9;
+      if (Math.abs(upper.left - lower.left) < clearance) lower.top = Math.max(lower.top, upper.top + clearance);
+    };
+    stagger(satellites[0], satellites[1]);
+    stagger(satellites[4], satellites[3]);
+  }
   return { anchors, engravings, satellites, heading, detail, footer, short, portrait };
 }

@@ -1,6 +1,5 @@
 import {
-  shapeCenterDwellProgress,
-  THEME_CONTOUR_CENTER_DWELL,
+  shapePassageProgress,
   THEME_CONTOUR_TRANSITION_DURATION_MS,
 } from '../utils/cinematicTiming.js';
 
@@ -98,7 +97,9 @@ export function startThemeContourTransition({
 
   const token = transitionState.token + 1;
   const startProgress = Math.min(1, Math.max(0, Number.isFinite(initialProgress) ? initialProgress : 0));
-  const remainingDuration = Math.max(1, duration * (1 - startProgress));
+  // A seal carries in the already-painted part of the reveal, not elapsed
+  // chapter time. Copy and navigation still get the normal passage clock.
+  const passageDuration = Math.max(1, duration);
   Object.assign(transitionState, {
     active: true,
     token,
@@ -113,7 +114,7 @@ export function startThemeContourTransition({
     initialProgress: startProgress,
     linearProgress: 0,
     startedAt: 0,
-    duration: remainingDuration,
+    duration: passageDuration,
     fromImage,
     toImage,
     geometryImage,
@@ -141,16 +142,13 @@ export function startThemeContourTransition({
     if (previousTime) elapsedTime += Math.min(MAX_TRANSITION_FRAME_MS, Math.max(0, timestamp - previousTime));
     previousTime = timestamp;
     transitionState.startedAt = startTime;
-    const rawProgress = Math.min(1, elapsedTime / remainingDuration);
+    const rawProgress = Math.min(1, elapsedTime / passageDuration);
     const previousProgress = transitionState.linearProgress;
     transitionState.linearProgress = rawProgress;
     if (!themeApplied && rawProgress >= applyProgress) {
       settleThemeCommit();
     }
-    transitionState.progress = startProgress + (1 - startProgress) * shapeCenterDwellProgress(
-      rawProgress,
-      THEME_CONTOUR_CENTER_DWELL,
-    );
+    transitionState.progress = startProgress + (1 - startProgress) * shapePassageProgress(rawProgress);
     if (previousProgress < 1) publish();
     // Keep the final snapshot covering a delayed DOM painting. Never release
     // the contour canvas merely because its animation clock has expired.
@@ -161,6 +159,9 @@ export function startThemeContourTransition({
     animationFrame = window.requestAnimationFrame(animate);
   };
 
+  // Snapshot the outgoing rail above, then start the shared content exit
+  // without waiting on the scroll observer or the next background frame.
+  if (kind === 'chapter' && applyProgress === 0) settleThemeCommit();
   animationFrame = window.requestAnimationFrame(animate);
   return token;
 }

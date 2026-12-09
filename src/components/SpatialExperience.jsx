@@ -72,7 +72,6 @@ const INTRO_NARRATION_PARTS = Object.freeze([
   'Imagine.',
   'Achieve.',
   'Inspire.',
-  'Tequilla!',
   'Full-Stack Engineer,',
   'Wonderer,',
   'Story Teller',

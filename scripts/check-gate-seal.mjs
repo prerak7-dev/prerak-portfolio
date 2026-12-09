@@ -126,6 +126,7 @@ try {
   await page.waitForTimeout(250);
   await checkRestingStart(page);
   assert.equal(await page.getByText('Open Sesame?', { exact: true }).count(), 0);
+  assert.equal(await page.getByText(/tequilla|tequila/i).count(), 0);
   assert.equal(await page.getByRole('button', { name: /^Open gate to Cores/ }).count(), 1);
   for (const [label, season] of (process.argv.includes('--motion-only') ? [] : process.argv.includes('--winter-only') ? [['Winter', 'winter']]
     : [['Monochrome', 'default'], ['Fall', 'fall'], ['Spring', 'spring'], ['Winter', 'winter']])) {
@@ -178,7 +179,8 @@ try {
     const entry = document.querySelector('.gate-seal-entry');
     window.gateCompletion = null;
     window.gateHandoff = [];
-    const { subscribeThemeContourTransition } = await import('/prerak-portfolio/src/state/themeContourTransitionStore.js');
+    const store = performance.getEntriesByType('resource').findLast(entry => /\/themeContourTransitionStore\.js(?:\?|$)/.test(entry.name));
+    const { subscribeThemeContourTransition } = await import(store?.name ?? '/prerak-portfolio/src/state/themeContourTransitionStore.js');
     const unsubscribe = subscribeThemeContourTransition(state => {
       if (state.active && state.kind === 'chapter') window.gateHandoff.push({ progress: state.progress, flight: state.linearProgress, duration: state.duration });
       if (!state.active && window.gateHandoff.length) unsubscribe();
@@ -204,7 +206,22 @@ try {
   const handoff = await page.evaluate(() => window.gateHandoff[0]);
   assert.equal(handoff.progress, .58, 'The committed chapter cannot restart the reveal at zero');
   assert.equal(handoff.flight, 0, 'Navigation retains its complete orbital flight');
-  assert(Math.abs(handoff.duration - 1260) < .001, 'Only the remaining dissolve time runs after unlock');
+  assert.equal(handoff.duration, 3000, 'Seal navigation uses the same full chapter clock');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('.cinematic-environment > .cinematic-contour-dissolve');
+    const rail = document.querySelector('.chapter-rail');
+    return canvas.dataset.dissolveSource === 'chapter' && Number(canvas.dataset.dissolveProgress) < 1
+      && rail.dataset.motionSource === 'chapter' && Number(rail.dataset.motionProgress) > 0
+      && document.querySelector('.scene-cores [data-chapter-text-mask]');
+  }, null, { timeout: 8000 });
+  const starts = await page.evaluate(() => document.getAnimations().filter(animation => animation.id === 'chapter-rail-flight')
+    .sort((a, b) => Number(a.effect.target.style.getPropertyValue('--chapter-item-index')) - Number(b.effect.target.style.getPropertyValue('--chapter-item-index')))
+    .map(animation => {
+      const frames = animation.effect.getKeyframes();
+      return frames.find(frame => frame.transform !== frames[0].transform)?.offset;
+    }));
+  assert.equal(starts.length, 7);
+  assert(starts.every((value, index) => Number.isFinite(value) && (!index || value > starts[index - 1])), 'Orbital labels must leave one after another');
   await idle(page);
   await home(page);
   await moveToSeal(page);

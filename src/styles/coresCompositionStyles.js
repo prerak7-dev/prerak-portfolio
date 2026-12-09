@@ -14,10 +14,11 @@ export const coresCompositionStyles = `
   }
   .archive-app .archive-viewport .contour-cores :is(.cores-chapter-heading, .core-detail) { height: auto; }
   .archive-app .archive-viewport .contour-cores :is(.core-ink-wash, footer) { isolation: isolate; z-index: 4; }
-  .core-ink-wash:not(:empty)::before {
-    content: ''; position: absolute; inset: -39px -76px -44px -62px; z-index: -1; pointer-events: none;
+  .core-ink-wash > .core-mist-veil {
+    position: absolute; inset: -39px -76px -44px -62px; z-index: -1; pointer-events: none;
     background: ${celestialMist('var(--core-mist)').join(',')};
-    filter: blur(13px);
+    background-size: 90% 83%; background-position: center; background-repeat: no-repeat;
+    filter: blur(9px);
   }
   .archive-app .archive-viewport .contour-cores :is(.core-ink-wash h2, .core-ink-wash h3, .core-ink-wash p, .core-sun-name) {
     color: var(--core-ink) !important; text-shadow: none !important;
@@ -28,7 +29,7 @@ export const coresCompositionStyles = `
     font-size: 15px; font-weight: 450; line-height: 1.56; margin: 8px 0 0;
     text-wrap: pretty;
   }
-  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-subtitle, .cores-chapter-subtitle em, .core-detail-copy, .core-moon-greek) {
+  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-subtitle, .cores-chapter-subtitle em, .core-detail-copy) {
     font-family: system-ui, sans-serif !important;
   }
   .archive-app .archive-viewport .contour-cores .core-sun-engraving {
@@ -45,8 +46,9 @@ export const coresCompositionStyles = `
     font-family: var(--font-display) !important; font-size: 30px; font-weight: 600;
     line-height: 1.15; text-transform: uppercase; letter-spacing: 0;
   }
-  .core-sun-name::before {
-    content: ''; position: absolute; inset: -8px -20px; z-index: -1;
+  .archive-app .archive-viewport .core-sun-name > [data-contour-visual]:not(.core-mist-veil) { font: inherit !important; }
+  .core-sun-name > .core-mist-veil {
+    position: absolute; inset: -8px -20px; z-index: -1; pointer-events: none;
     background: radial-gradient(ellipse, color-mix(in srgb, var(--core-mist) 85%, transparent) 14%, transparent 72%);
     filter: blur(5px);
   }
@@ -67,8 +69,6 @@ export const coresCompositionStyles = `
   .archive-app .archive-viewport .core-detail { display: flex; flex-direction: column; pointer-events: auto; }
   .archive-app .archive-viewport .core-detail:empty { pointer-events: none; }
   .archive-app .archive-viewport .core-detail .core-detail-copy { font-size: 16px; font-weight: 450; line-height: 1.5; margin: 0; }
-  .archive-app .archive-viewport .core-detail .core-moon-name { font-size: 29px; line-height: 1.1; margin: 0 0 3px; }
-  .archive-app .archive-viewport .core-detail .core-moon-greek { font-size: 15px; line-height: 1.2; margin: 0; }
 
   .core-atlas, .core-atlas .core-satellites {
     position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
@@ -91,22 +91,34 @@ export const coresCompositionStyles = `
     display: block; padding: 0; border: 0; background: none;
     color: inherit; pointer-events: auto; cursor: pointer; touch-action: manipulation;
   }
-  .core-atlas-moon {
+  .contour-cores .core-moon-paths { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .core-moon-assembly {
     position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: var(--core-size); aspect-ratio: 1;
+    width: var(--core-halo); aspect-ratio: 1;
     translate: calc(-50% + var(--moon-bob-x, 0px)) calc(-50% + var(--moon-bob-y, 0px));
     transition: scale 360ms cubic-bezier(.2,.7,.25,1);
   }
+  .core-atlas-moon {
+    position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+    width: var(--core-size); aspect-ratio: 1;
+  }
+  .contour-cores .core-moon-caption {
+    position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+    fill: var(--core-ink); stroke: var(--core-paper); stroke-width: 1.4px;
+    paint-order: stroke fill; stroke-linejoin: round;
+    font: 700 var(--core-label-size)/1 var(--font-display); text-transform: uppercase;
+  }
+  .core-moon-caption-greek { font-size: var(--core-greek-size); }
   .core-atlas-moon img { width: 100%; height: 100%; display: block; rotate: var(--moon-turn); }
   .core-atlas-moon:not([data-live-contour-active]) [data-current="true"] { visibility: visible; }
   @media (hover: hover) and (pointer: fine) {
-    .core-moon-button:hover .core-atlas-moon { scale: 1.14; }
+    .core-moon-button:hover .core-moon-assembly { scale: 1.10; }
   }
-  .core-moon-button:focus-visible .core-atlas-moon { scale: 1.14; }
+  .core-moon-button:focus-visible .core-moon-assembly { scale: 1.10; }
   .archive-app .archive-viewport .core-moon-button:focus-visible { outline: 1px solid var(--type-accent); outline-offset: 2px; border-radius: 50%; }
   @media (prefers-reduced-motion: reduce) {
     .contour-cores[data-portrait] .core-atlas { translate: none; }
-    .core-atlas-moon { transition: none; }
+    .core-moon-assembly { transition: none; }
   }
 
   .archive-app .archive-viewport .contour-cores footer { width: auto; height: 44px; padding: 0; pointer-events: auto; }
@@ -119,8 +131,6 @@ export const coresCompositionStyles = `
   .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 25px; line-height: 1.1; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 12px; line-height: 1.36; margin-top: 5px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail-copy { font-size: 13px; line-height: 1.25; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-moon-name { font-size: 17px; margin-bottom: 1px; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-moon-greek { font-size: 12px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail { text-align: left; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-sun-name { font-size: 22px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] footer { display: none; }

@@ -72,11 +72,12 @@ test('night scene publication tracks completed assets without exposing missing g
   for (const asset of manifest.pending) assert.equal(hasPaintedScene(asset.theme, asset.scene), false);
 });
 
-test('the loader uses the light Home painting and has no celestial decoration', () => {
+test('the loader uses the light Home painting and a mist mask without brush artwork', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('cinematic/painted-v1/default/light/home.webp'));
   assert.ok(html.includes('filter: grayscale(1)'));
   assert.ok(html.includes('class="boot-paint-progress"'));
   assert.ok(!/boot-(astrolabe|celestial|orbit|masonry)/.test(html));
-  assert.ok(existsSync(new URL('cinematic/painted-v1/ui/loader-brush.webp', publicRoot)));
+  assert.ok(html.includes('--boot-mist-travel'));
+  assert.ok(!html.includes('loader-brush.webp'));
 });

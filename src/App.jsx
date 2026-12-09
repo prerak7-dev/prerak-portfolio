@@ -222,9 +222,9 @@ export default function App() {
       if (progressElement && progressElement.previousElementSibling) {
         const progress = bootProgressRef.current;
         progressElement.previousElementSibling.textContent = progress < 28
-          ? 'Laying the first wash'
+          ? 'Gathering the mist'
           : progress < 66
-            ? 'Following the brushwork'
+            ? 'Finding the passage'
             : progress < 92
               ? 'Letting the worlds settle'
               : 'The archive is ready';
@@ -491,6 +491,7 @@ export default function App() {
           if (field) warmChapterTextField(field.image, theme, targetSceneIndex);
         }),
         preloadImageUrl(getLoreAvatarState(theme, spatialChapters[index]?.id).src),
+        [1, 2].includes(targetSceneIndex) ? preloadImageUrl(resolveAsset(caseStudyMoonAsset(theme))) : Promise.resolve(),
         gateEntry ? Promise.resolve() : returnGateSealToRest(),
       ]);
       if (!fromImage || !toImage || (!geometryImage && !reducedMotion)) {

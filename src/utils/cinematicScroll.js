@@ -1,4 +1,5 @@
 import Lenis from 'lenis';
+import { shapePassageProgress } from './cinematicTiming.js';
 
 const NESTED_SCROLL_SELECTOR = [
   '[data-lenis-prevent]',
@@ -19,8 +20,7 @@ export const CINEMATIC_SCROLL_OPTIONS = Object.freeze({
 });
 
 export function cinematicScrollEase(value) {
-  const progress = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
-  return progress - (0.18 * Math.sin(Math.PI * 2 * progress)) / (Math.PI * 2);
+  return shapePassageProgress(value);
 }
 
 export function createCinematicScroller() {

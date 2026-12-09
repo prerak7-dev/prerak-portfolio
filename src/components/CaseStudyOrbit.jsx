@@ -189,7 +189,7 @@ export function CaseStudyOrbit({ isActive, theme }) {
         {satellites.map((project, index) => <button key={project.architectureKey} type="button"
           ref={node => { options.current[index] = node; }} aria-pressed={target === index} aria-controls="case-engraving"
           className="case-project-satellite" onClick={event => choose(index, event.detail === 0)}>
-          <span className="case-miniature" aria-hidden="true" data-live-contour-art>
+          <span className="case-miniature" aria-hidden="true" data-live-contour-art data-live-contour-follow data-chapter-contour-art>
             {isActive && APPEARANCE_IDS.map(appearance =>
               <span key={appearance} className="case-miniature-skin" data-live-contour-appearance={appearance}
                 data-current={appearance === theme} data-light={isLightAppearance(appearance)}>

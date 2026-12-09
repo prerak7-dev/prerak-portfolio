@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRailJourney, interpolateRailLayout, separateRailItems, railItemsOverlap } from './chapterRailLayout.js';
+import { createRailJourney, interpolateRailLayout, railFlightTiming, separateRailItems, railItemsOverlap } from './chapterRailLayout.js';
+
+test('each rail label follows the same orbit in order, even when a passage reverses', () => {
+  const from = Array.from({ length: 7 }, (_, index) => ({ x: 130, y: 80 + index * 51, width: 120, height: 44 }));
+  const to = from.map(item => ({ ...item, x: 510, y: item.y + 140 }));
+  const flight = createRailJourney(from, to, { left: 16, right: 1200, top: 60, bottom: 810 },
+    (progress, index) => railFlightTiming(index, from.length, progress));
+  const starts = from.map((item, index) => railFlightTiming(index, from.length, .12) > 0);
+  assert.deepEqual(starts, [true, true, true, false, false, false, false]);
+  assert.deepEqual(flight(.12).slice(3), from.slice(3));
+  assert.deepEqual(flight(1), to);
+  assert.deepEqual(flight(0), from);
+  assert(railFlightTiming(0, 7, .5) > railFlightTiming(6, 7, .5));
+});
 
 test('rail packing keeps complete targets separate inside the viewport', () => {
   for (const [width, height] of [[1440, 900], [1366, 650], [768, 1024], [1024, 500]]) {

@@ -1,7 +1,7 @@
 import { createRailJourney } from './chapterRailLayout.js';
 
 export const RAIL_ENTRANCE_MS = 1800;
-export const RAIL_ENTRANCE_STAGGER_MS = 60;
+export const RAIL_ENTRANCE_STAGGER_MS = 86;
 
 export function createRailEntranceKeyframes(compact = false) {
   const destination = [{ x: 0, y: 0, width: 0, height: 0 }];
