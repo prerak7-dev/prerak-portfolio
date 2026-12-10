@@ -86,7 +86,9 @@ try {
   await hover(desktop, .910, .12); await cue(desktop, 'celestial');
   await desktop.waitForFunction(() => window.mixAudit.clips.some(clip => clip.loop && Math.abs(clip.duration - 12) < .01));
   assert(requests.some(url => url.endsWith('/celestial.wav?v=3')), 'Hover must load the new choir');
+  const beforeCloud = (await clips(desktop)).length;
   await hover(desktop, .365, .265); await cue(desktop, 'thunder');
+  await desktop.waitForFunction(before => window.mixAudit.clips.length > before && window.mixAudit.clips.at(-1).loop, beforeCloud);
   await hover(desktop, .50, .46); await cue(desktop, 'gate');
   await desktop.emulateMedia({ reducedMotion: 'no-preference' });
   const water = await coords(desktop, .50, .87);
@@ -105,6 +107,9 @@ try {
       && rates.length > 4 && Math.max(...rates) - Math.min(...rates) > .1;
   });
   const rising = await desktop.evaluate(() => window.mixAudit.rates);
+  for (const kind of ['waterfall', 'mountain', 'thunder', 'stone']) {
+    assert(requests.some(url => url.endsWith(`/${kind}.wav?v=4`)), `${kind} must load the refined recording`);
+  }
   assert(Math.max(...rising) - Math.min(...rising) > .1, 'Seal texture should track real speed');
   await desktop.mouse.move(10, 180);
   await desktop.waitForFunction(() => document.querySelector('.gate-seal-entry').dataset.sealPhase === 'idle');

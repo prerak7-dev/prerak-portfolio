@@ -1,32 +1,14 @@
 // Original, deterministic foley and music stems. Run from the repository root.
-import { mkdir, writeFile } from 'node:fs/promises';
-import { HOME_SOUND_ROOT } from '../src/data/homeSoundscape.js';
+import { SR, TAU, clamp, filter, save } from './home-sound-render.mjs';
 
-const SR = 24000, TAU = 2 * Math.PI;
-const path = new URL(`../public/${HOME_SOUND_ROOT}`, import.meta.url);
-await mkdir(path, { recursive: true });
-let seed = 0x7ca93721;
+let seed;
 const random = () => {
   seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
   return (seed >>> 0) / 4294967296;
 };
-const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const wave = (phase, cycles, start = 0) => Math.sin(TAU * (phase * cycles + start));
 const window = phase => Math.sin(Math.PI * clamp(phase)) ** 2;
 const white = size => Float64Array.from({ length: size }, () => random() * 2 - 1);
-
-// A circular two-pass filter keeps the natural textures seamless at loop wrap.
-function filter(input, low, high) {
-  const a = 1 - Math.exp(-TAU * low / SR), b = 1 - Math.exp(-TAU * high / SR);
-  const output = new Float64Array(input.length);
-  let lowValue = 0, highValue = 0;
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < input.length; i++) {
-    lowValue += a * (input[i] - lowValue);
-    highValue += b * (input[i] - highValue);
-    output[i] = highValue - lowValue;
-  }
-  return output;
-}
 
 function grain(out, start, duration, amplitude, band, contour = 1) {
   const len = Math.floor(duration * SR);
@@ -45,18 +27,20 @@ function periodicBed(seconds, bands, render) {
   return Float64Array.from({ length }, (_, n) => render(n / length, parts.map(part => part[n])));
 }
 
-function fallingWater() {
-  const out = periodicBed(8, [[32, 240], [240, 1850], [1600, 7100]], (p, [bass, wash, foam]) =>
-    bass * (.78 + .12 * wave(p, 3)) + wash * (.77 + .08 * wave(p, 5, .22)) + foam * (.20 + .035 * wave(p, 11)));
-  for (let i = 0; i < 100; i++) grain(out, Math.floor(random() * out.length), .03 + random() * .15,
-    .05 + random() * .09, [1000, 4900], .84);
-  return out;
-}
-
 function mountainWind() {
-  return periodicBed(11, [[22, 154], [140, 990], [740, 2500]], (p, [valley, wind, air]) => {
-    const gust = .50 + .21 * wave(p, 2, .19) + .14 * wave(p, 3, .36);
-    return (.20 + gust) * (valley * .88 + wind * (.20 + gust * .40) + air * gust * .105);
+  const seconds = 11;
+  // D and A drift past one another like a wind harp, consonant with the moon choir.
+  const reeds = [[50, .050, .09], [57, .043, .21], [64, .015, .31], [69, .017, .45]]
+    .map(([note, level, phase]) => [Math.round(seconds * hz(note)), level, phase]);
+  return periodicBed(seconds, [[62, 235], [245, 670], [930, 2400]], (p, [body, pass, air]) => {
+    const gust = (.50 + .28 * wave(p, 2, .17) + .16 * wave(p, 3, .41) + .06 * wave(p, 9)) ** 1.6;
+    const rush = (.18 + gust) * (body * .22 + pass * (.63 + .27 * gust) + air * (.14 + .45 * gust));
+    const tones = reeds.reduce((sum, [cycles, level, phase], index) => {
+      const swell = (.5 + .5 * wave(p, 1 + index % 2, phase)) ** 2.2;
+      const drift = .35 * wave(p, 2, phase) + .065 * wave(p, 13, phase);
+      return sum + level * swell * (wave(p, cycles, drift) + .19 * wave(p, cycles * 2, drift * 2 + phase));
+    }, 0);
+    return rush + tones * (.33 + gust);
   });
 }
 
@@ -80,13 +64,6 @@ function cloak() {
     grain(out, start + Math.floor(.045 * SR), .13 + random() * .14, .102, [320, 2220], .82);
   }
   return out;
-}
-
-function thunder() {
-  return periodicBed(12, [[16, 68], [49, 180], [155, 570]], (p, [sub, roll, air]) => {
-    const distant = .11 + .56 * window((p + .10) * 1.31) ** 3 + .42 * window((p - .56) * 2.2) ** 2;
-    return (sub * 1.37 + roll * .91 + air * .125) * distant * (.90 + .10 * wave(p, 7));
-  });
 }
 
 const hz = note => 440 * 2 ** ((note - 69) / 12);
@@ -154,33 +131,36 @@ function singingStars() {
 }
 
 function stone() {
-  const out = periodicBed(5, [[24, 148], [120, 775], [700, 3100]], (p, [mass, drag, grit]) =>
-    (.80 + .09 * wave(p, 7) + .05 * wave(p, 13, .42)) * (mass * 1.24 + drag * .88 + grit * .27));
-  for (let i = 0; i < 51; i++) grain(out, Math.floor(random() * out.length), .025 + random() * .18,
-    .19 + random() * .38, [150 + 170 * random(), 1050 + 2740 * random()], .65);
+  const out = periodicBed(5, [[107, 330], [440, 1980]], (p, [drag, grit]) =>
+    (.55 + .23 * wave(p, 5, .3) + .17 * wave(p, 13)) * (drag * .32 + grit * .13));
+  // Stick-slip contacts break into short, dry scrapes and damped, inharmonic stone modes.
+  for (const [start, weight] of [[.04, .88], [.44, .56], [1.07, .73], [1.59, .62], [2.03, 1],
+    [2.38, .47], [2.97, .72], [3.31, .53], [3.99, .82], [4.51, .63], [4.78, .51]]) {
+    const frame = Math.round(start * SR);
+    const scrape = .16 + .26 * random();
+    grain(out, frame, scrape, .92 * weight, [380, 2350 + 820 * weight], .59);
+    grain(out, frame + Math.round(scrape * .61 * SR), .042 + .048 * random(), .54 * weight, [670, 3200], .85);
+    const modes = [[91, .31, 24], [164, .24, 30], [313, .38, 35], [586, .17, 63], [863, .085, 94]];
+    for (let n = 0; n < .22 * SR; n++) {
+      const t = n / SR;
+      const contact = modes.reduce((sum, [frequency, level, loss]) =>
+        sum + level * Math.exp(-t * loss) * wave(t, frequency * (.92 + .11 * weight)), 0);
+      out[(frame + n) % out.length] += weight * contact * Math.min(1, t / .007) * window(clamp((.22 - t) / .05, 0, .5)) * 2;
+    }
+  }
   return out;
 }
 
-async function save(name, samples, peak, rms) {
-  let max = 0, energy = 0;
-  for (const sample of samples) { max = Math.max(max, Math.abs(sample)); energy += sample * sample; }
-  const scale = Math.min(peak / max, rms / Math.sqrt(energy / samples.length));
-  const wav = Buffer.alloc(44 + samples.length * 2);
-  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(SR, 24); wav.writeUInt32LE(SR * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
-  wav.write('data', 36); wav.writeUInt32LE(samples.length * 2, 40);
-  samples.forEach((value, i) => wav.writeInt16LE(Math.round(clamp(value * scale, -1, 1) * 32767), 44 + i * 2));
-  await writeFile(new URL(`${name}.wav`, path), wav);
-  console.log(`${name}: ${(samples.length / SR).toFixed(2)}s, ${(wav.length / 1024).toFixed(0)} KiB`);
+// Independent seeds preserve the unchanged cues byte for byte when another is edited.
+for (const [name, initial, render, peak, rms] of [
+  ['mountain', 0x851351ed, mountainWind, .66, .135],
+  ['leaves', 0x15b5e88f, canopy, .78, .185],
+  ['cloak', 0x2ea96add, cloak, .77, .17],
+  ['celestial', 0xf1fe1443, singingStars, .66, .135],
+  ['gate', 0x432dc1a5, () => harmony({ seconds: 12, dark: true, notes: [[38, .38], [45, .26], [50, .14], [53, .085], [64, .05]] }), .76, .16],
+  ['stone', 0x4d75726d, stone, .68, .145],
+]) {
+  seed = initial;
+  await save(name, render(), peak, rms);
 }
-
-await save('waterfall', fallingWater(), .82, .19);
-await save('mountain', mountainWind(), .73, .175);
-await save('leaves', canopy(), .78, .185);
-await save('cloak', cloak(), .77, .17);
-await save('thunder', thunder(), .76, .16);
-await save('celestial', singingStars(), .66, .135);
-await save('gate', harmony({ seconds: 12, dark: true, notes: [[38, .38], [45, .26], [50, .14], [53, .085], [64, .05]] }), .76, .16);
-await save('stone', stone(), .80, .19);
-// The recorded ripple bank is prepared separately by prepare-home-ripples.mjs.
+// Field recordings are prepared separately by prepare-home-atmospheres.mjs and prepare-home-ripples.mjs.

@@ -62,5 +62,5 @@ export function locateHomeSound(point, projection, portrait, parallax = { x: 0, 
 export function sealSoundProfile(pose) {
   const speed = Math.min(1, Math.abs(pose?.velocity || 0) / .135);
   const grip = smooth(.016, .83, speed);
-  return { level: grip * .73, rate: .48 + speed * .81, cutoff: 505 + 2720 * grip };
+  return { level: grip * .73, rate: .48 + speed * .81, cutoff: 750 + 2850 * grip };
 }

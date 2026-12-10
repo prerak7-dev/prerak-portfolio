@@ -3,6 +3,7 @@ import { HOME_SOUND_ROOT, RIPPLE_TAKES, RIPPLE_TAKE_SECONDS } from '../data/home
 const busFade = .084;
 const acousticFade = .24;
 const quiet = .002;
+const revisions = { ripple: 3, celestial: 3, waterfall: 4, mountain: 4, thunder: 4, stone: 4 };
 
 export function createHomeAudioMix(Context, base) {
   const context = new Context();
@@ -20,7 +21,7 @@ export function createHomeAudioMix(Context, base) {
   limiter.release.value = .25;
   bus.connect(tone).connect(limiter).connect(context.destination);
   const assets = new Map(), tracks = new Map(), transients = new Set();
-  let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0;
+  let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0, sealLevel = 0;
 
   const update = (param, target, timeConstant) => {
     param.cancelScheduledValues(context.currentTime);
@@ -28,7 +29,7 @@ export function createHomeAudioMix(Context, base) {
   };
   const load = kind => {
     if (assets.has(kind)) return assets.get(kind);
-    const revision = kind === 'ripple' || kind === 'celestial' ? 3 : 2;
+    const revision = revisions[kind] ?? 2;
     const pending = fetch(`${base}${HOME_SOUND_ROOT}${kind}.wav?v=${revision}`).then(response => {
       if (!response.ok) throw new Error(`Audio request failed: ${response.status}`);
       return response.arrayBuffer();
@@ -53,7 +54,8 @@ export function createHomeAudioMix(Context, base) {
   };
   const apply = track => {
     if (!track.source) return;
-    const { level, pan = 0, cutoff = 5200, rate = 1 } = track.desired;
+    const { pan = 0, cutoff = 5200, rate = 1 } = track.desired;
+    const level = track.desired.level * (track.kind === 'gate' ? 1 - .87 * Math.sqrt(sealLevel) : 1);
     const stone = track.kind === 'stone';
     const time = stone ? .041 : acousticFade;
     const applied = track.applied;
@@ -133,7 +135,13 @@ export function createHomeAudioMix(Context, base) {
       focus = kind;
       if (kind) voice(kind, cue);
     },
-    seal(profile) { voice('stone', profile); },
+    seal(profile) {
+      sealLevel = profile?.level ?? 0;
+      voice('stone', profile);
+      // Let the dry contact lead while the gate's sustained notes fall behind it.
+      const gate = tracks.get('gate');
+      if (gate?.desired) apply(gate);
+    },
     ripple(pan) {
       if (!isAudible()) return;
       const started = performance.now();

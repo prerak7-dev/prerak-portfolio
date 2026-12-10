@@ -2,6 +2,8 @@
 
 Interactive single-page Vite/React portfolio for backend, full-stack, online-services, and game-technology applications.
 
+The Home chapter uses original and openly licensed audio. See the [soundscape credits](public/audio/home-v1/CREDITS.md) for sources and licenses.
+
 ## Recommended environment
 
 Use Node.js 20 LTS.

@@ -84,3 +84,27 @@ test('the celestial choir wraps without a discontinuity louder than its normal w
   for (let i = 46; i < wav.length; i += 2) peakStep = Math.max(peakStep, Math.abs(wav.readInt16LE(i) - wav.readInt16LE(i - 2)));
   assert(seam < peakStep * .8);
 });
+
+test('waterfall, ridge gusts, cloud rolls and seal contacts occupy distinct acoustic ranges', () => {
+  const profile = name => {
+    const wav = readFileSync(new URL(`../../public/${HOME_SOUND_ROOT}${name}.wav`, import.meta.url));
+    const framesPerBlock = wav.readUInt32LE(24) / 2;
+    const envelope = [];
+    let low = 0, high = 0, lowPower = 0, airPower = 0, energy = 0;
+    for (let i = 44; i < wav.length; i += 2) {
+      const sample = wav.readInt16LE(i) / 32768;
+      low += .027 * (sample - low);
+      high += .34 * (sample - high);
+      lowPower += low ** 2;
+      airPower += (sample - high) ** 2;
+      energy += sample ** 2;
+      if (((i - 44) / 2 + 1) % framesPerBlock === 0) { envelope.push(energy); energy = 0; }
+    }
+    return { weight: lowPower / airPower, envelope };
+  };
+  const water = profile('waterfall'), ridge = profile('mountain'), cloud = profile('thunder'), seal = profile('stone');
+  assert(water.weight * 2 < ridge.weight && ridge.weight * 2 < seal.weight && seal.weight * 4 < cloud.weight);
+  assert(Math.min(...water.envelope) > Math.max(...water.envelope) * .5, 'Falling water holds a steady bed');
+  assert(Math.min(...ridge.envelope) < Math.max(...ridge.envelope) * .2, 'Ridge wind breathes in gusts');
+  assert(cloud.envelope.at(-1) < Math.max(...cloud.envelope) * .02, 'Thunder rolls away rather than droning');
+});
