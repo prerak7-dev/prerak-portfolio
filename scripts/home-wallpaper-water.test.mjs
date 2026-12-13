@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { getWallpaperLayers } from '../src/data/wallpaperLayers.js';
+import { sourceHomeLayers } from '../src/data/wallpaperLayers.js';
 import { registerHomeGateWater } from './home-wallpaper-water.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
@@ -29,14 +29,13 @@ test('a reflected upright moves without taking the horizontal ripple with it', (
   assert(Math.abs(rear[p(120, 120)] - 142) < 8, 'The ripple continues beneath the reflected light');
 });
 
-test('every Home painting has a narrower water mask and keeps the solid gate registered', async () => {
+test('every source Home painting has a narrower water mask and keeps the solid gate registered', async () => {
   const read = async path => sharp(await readFile(new URL(`../public/${path}`, import.meta.url)))
     .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (const season of ['default', 'fall', 'spring', 'winter']) for (const mode of ['dark', 'light']) {
     for (const orientation of ['', '/portrait']) {
       const key = `${season}/${mode}${orientation}`;
-      const source = `/cinematic/painted-v1/${key}/home.webp`;
-      const { sceneMatte } = getWallpaperLayers(source);
+      const { sceneMatte } = sourceHomeLayers(key);
       const [before, after] = await Promise.all([read(`cinematic/wallpaper-v2/${key}/home-scene-mattes.webp`), read(sceneMatte)]);
       const { width, height } = before.info;
       let oldLake = 0, newLake = 0, oldCenter = 0, newCenter = 0, dryChanges = 0;
