@@ -21,14 +21,14 @@ Recommended:
 ## Run locally
 
 ```powershell
-npm install --no-audit --no-fund
+npm ci
 npm run dev
 ```
 
 Open the Vite URL printed in the terminal, usually:
 
 ```text
-http://127.0.0.1:5173
+http://127.0.0.1:5173/prerak-portfolio/
 ```
 
 ## Production build
@@ -37,23 +37,16 @@ http://127.0.0.1:5173
 npm run build
 ```
 
-The generated static site is written to:
-
-```text
-dist
-```
-
-## No-install preview
-
-The `dist` folder is included. You can preview the built site without installing dependencies:
+The build writes to `dist/`, which is generated and not committed. To preview it:
 
 ```powershell
-cd dist
-python -m http.server 5174
+npm run preview
 ```
 
 Then open:
 
 ```text
-http://127.0.0.1:5174
+http://127.0.0.1:4173/prerak-portfolio/
 ```
+
+GitHub Pages builds and deploys from `main`. Commit source, runtime assets, and `package-lock.json`; leave dependencies, build output, and local previews out of Git. Put diagnostic screenshots and generated drafts under `tmp/`.
