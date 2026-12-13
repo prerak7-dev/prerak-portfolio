@@ -15,6 +15,14 @@ export function interpolateRailLayout(from, to, progress, bounds, timing) {
   return createRailJourney(from, to, bounds, timing)(progress);
 }
 
+export function railJourneyKeyframes(journey, origins) {
+  const poses = Array.from({ length: 121 }, (_, index) => journey(index / 120));
+  return poses[0].map((_, index) => poses.map((pose, frame) => ({
+    offset: frame / 120,
+    transform: `translate3d(${pose[index].x - (origins?.[index].x ?? 0)}px, ${pose[index].y - (origins?.[index].y ?? 0)}px, 0)`,
+  })));
+}
+
 export function createRailJourney(from, to, bounds, timing = ease) {
   // Choose one orbital direction for the entire constellation. Per-tab choices
   // can send Home around the opposite side of the scene from its neighbours.

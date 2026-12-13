@@ -52,7 +52,7 @@ export function useCoresCompositionLayout(ref, isActive) {
       });
       node.dataset.short = String(layout.short);
       node.dataset.portrait = String(portrait);
-      layout.anchors.forEach((anchor, index) => place(labels[index], anchor));
+      layout.anchors.forEach((anchor, index) => place(labels[index], { ...anchor, ...layout.sunFaces[index] }));
       layout.engravings.forEach((engraving, index) => place(engravings[index], engraving));
       motionClock.current += frame?.delta ?? 0;
       const motion = { short: layout.short, portrait,

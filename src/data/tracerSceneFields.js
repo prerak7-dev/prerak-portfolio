@@ -1,11 +1,12 @@
 import { getCinematicAtmosphereTransition } from './cinematicSceneTimeline.js';
 import { getSeason } from './themeAppearance.js';
 import { usesPortraitArtwork } from './cinematicViewport.js';
+import { meridianGatePoint } from './meridianHome.js';
 
 const SCENE_FIELDS = Object.freeze([
   Object.freeze({
     motif: 'gateway',
-    source: Object.freeze([0.5, 0.55]),
+    source: Object.freeze(meridianGatePoint(.5, .55)),
     direction: Object.freeze([0, -1]),
     horizon: 0.76,
     spread: 0.72,
@@ -68,7 +69,7 @@ const THEME_DYNAMICS = Object.freeze({
 const resolvedFieldCache = new Map();
 const blendedFieldCache = new Map();
 const PORTRAIT_LANDMARKS = Object.freeze([
-  { source: [0.52, 0.62], horizon: 0.77 },
+  { source: meridianGatePoint(.516, .62, true), horizon: 0.77 },
   { source: [0.5, 0.68], horizon: 0.72 },
   { source: [0.73, 0.61], horizon: 0.85 },
   { source: [0.23, 0.55], horizon: 0.85 },

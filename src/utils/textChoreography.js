@@ -14,6 +14,7 @@ export function homeTextChoreography(elapsed, initial = false) {
   const duration = mottoStart + TEXT_ENTRY_MS;
   return {
     duration,
+    eclipse: progress(elapsed, Math.max(0, roleStart - 330), TEXT_ENTRY_MS * 1.46),
     identity: !initial ? 1 : elapsed >= dockStart ? progress(elapsed, dockStart, TEXT_ENTRY_MS)
       : elapsed >= exitStart ? progress(elapsed, exitStart, HOME_IDENTITY_EXIT_MS)
         : progress(elapsed, 0, HOME_IDENTITY_ENTRY_MS),

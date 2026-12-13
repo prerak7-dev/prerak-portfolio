@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { getSceneCoverProjection } from '../data/cinematicViewport.js';
+import { getSceneCoverProjection, getSceneAspectRatio } from '../data/cinematicViewport.js';
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
 import { getHomeCompositionLayout, HOME_COMPACT_QUERY } from '../utils/homeCompositionLayout.js';
 import { setCachedStyleProperty } from '../utils/motionPerformance.js';
@@ -17,9 +17,12 @@ export function useHomeCompositionLayout(ref) {
       const height = window.innerHeight;
       const image = document.querySelector('.gateway-sequence-preloads img');
       const header = document.querySelector('.archive-header');
-      const projection = readSceneImageProjection(image, getSceneCoverProjection(width, height), width);
+      const aspect = getSceneAspectRatio();
+      const fallback = getSceneCoverProjection(width, height, aspect);
+      const registered = image?.naturalWidth && (image.naturalWidth < image.naturalHeight) === (aspect < 1);
+      const projection = registered ? readSceneImageProjection(image, fallback, width) : fallback;
       const layout = getHomeCompositionLayout(projection, width, height, header?.getBoundingClientRect().bottom ?? 80, window.matchMedia(HOME_COMPACT_QUERY).matches);
-      for (const area of ['sky', 'water', 'gate', 'thought']) {
+      for (const area of ['sky', 'water', 'gate', 'thought', 'index']) {
         for (const [key, value] of Object.entries(layout[area])) {
           setCachedStyleProperty(node, `--home-${area}-${key}`, `${value.toFixed(2)}px`);
           if (area === 'sky') setCachedStyleProperty(node.closest('.archive-viewport'), `--home-${area}-${key}`, `${value.toFixed(2)}px`);

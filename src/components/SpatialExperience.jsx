@@ -69,14 +69,7 @@ const INTRO_COPY_EXIT_START = 0.19;
 const INTRO_COPY_EXIT_RANGE = 0.22;
 const INTRO_GATE_EXIT_START = INTRO_COPY_EXIT_START + INTRO_COPY_EXIT_RANGE + 0.01;
 const INTRO_GATE_EXIT_RANGE = 0.1;
-const INTRO_NARRATION_PARTS = Object.freeze([
-  'Imagine.',
-  'Achieve.',
-  'Inspire.',
-  'Full-Stack Engineer,',
-  'Wonderer,',
-  'Story Teller',
-]);
+const INTRO_MOTTO = ['Imagine.', 'Achieve.', 'Inspire.'];
 const INTRO_NARRATION_ENTER_SPEEDS = Object.freeze([56, 54, 54, 60, 34, 34, 34, 38, 23]);
 const INTRO_NARRATION_ENTER_PAUSES = Object.freeze([520, 620, 680, 1150, 620, 430, 980, 760, 0]);
 const INTRO_NARRATION_EXIT_SPEEDS = Object.freeze([12, 12, 12, 12, 10, 10, 10, 10, 9]);
@@ -864,20 +857,16 @@ function IntroGateName({ isActive, name }) {
 function IntroChapter({ isActive, theme, onEnter, onGuideReady }) {
   const compositionRef = useRef(null);
   const compact = useHomeCompositionLayout(compositionRef);
-  const copy = INTRO_NARRATION_PARTS;
   useEffect(() => { if (isActive) onGuideReady(); }, [isActive, onGuideReady]);
 
   return (
     <div ref={compositionRef} data-compact={compact} className={`intro-chapter-content home-composition is-copy-complete ${isActive ? 'is-active' : ''}`}>
-      <div className="intro-copy-stage" data-lenis-prevent data-contour-reading tabIndex={0} aria-label="Introduction">
-        <div className="intro-role-orbit">
-          {copy.slice(4, 7).map(phrase => <p className="intro-role" key={phrase}><ScenicText>{phrase}</ScenicText></p>)}
-        </div>
-        <div className="intro-manifesto">
-          {copy.slice(0, 4).map((phrase, index) => (
-            <p className="intro-coordinate intro-manifesto-line has-copy" key={phrase} style={{ '--manifesto-index': index }}><ScenicText>{phrase}</ScenicText></p>
-          ))}
-        </div>
+      <div className="intro-copy-stage" role="group" aria-label="Introduction">
+        <header className="intro-role-orbit ecliptic-typography" data-contour-visual data-home-scene-anchor="eclipse">
+          <h1 className="ecliptic-title"><span className="ecliptic-lead">Full Stack</span>{' '}<span className="ecliptic-word">Developer</span></h1>
+          <p className="ecliptic-credit">Wonderer, Story Teller</p>
+        </header>
+        <p className="intro-manifesto intro-coordinate intro-manifesto-line has-copy" data-home-scene-anchor="traveller"><ScenicText>{INTRO_MOTTO.join(' ')}</ScenicText></p>
       </div>
       <GateSealEntry isActive={isActive} theme={theme} onEnter={onEnter} />
     </div>
@@ -1375,6 +1364,7 @@ export function SpatialExperience({
   const sceneRefs = useRef([]);
   const viewportRef = useRef(null);
   const sound = useHomeSoundscape(viewportRef, portrait);
+  const handleRipple = sound.playRipple;
   useTextMaterials(viewportRef);
   useTextBrushHover(viewportRef);
   useAdaptiveTextContrast(viewportRef);
@@ -1384,6 +1374,12 @@ export function SpatialExperience({
   const chapterIsSettled = experienceVisible && cinematicReadiness.settled && !chapterNavigationActive;
   const contentIsVisible = experienceVisible;
   const projectsActive = contentIsVisible && displayedContentIndex === 2;
+  const { playCore } = sound;
+  const coresSoundReady = experienceVisible && activeIndex === 1 && displayedContentIndex === 1
+    && chapterCopy.phase === 'idle' && !chapterNavigationActive;
+  useEffect(() => {
+    if (!coresSoundReady) playCore(null, 0, true);
+  }, [coresSoundReady, playCore]);
 
   useEffect(() => subscribeCinematicReadiness((next) => {
     setCinematicReadiness({ ...next });
@@ -1399,13 +1395,14 @@ export function SpatialExperience({
 
   const scenes = useMemo(() => [
     <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} onGuideReady={handleIntroGuideReady} />,
-    <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} theme={theme} onContinue={() => onChapterSelect(2)} />,
+    <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} theme={theme}
+      onSoundFocus={coresSoundReady ? playCore : undefined} onContinue={() => onChapterSelect(2)} />,
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
     null,
     null,
     null,
     null,
-  ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, theme]);
+  ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, coresSoundReady, playCore, theme]);
   const environmentStyle = useMemo(() => {
     const visualAssets = getCinematicAssets(theme, { portrait });
     return {
@@ -1471,7 +1468,7 @@ export function SpatialExperience({
         onSoundToggle={sound.toggle}
       />
       <ArchiveProgress activeIndex={activeIndex} />
-      <ScenicDiscoveries theme={theme} chapter={spatialChapters[activeIndex]?.id} ready={experienceVisible} portrait={portrait} onRipple={sound.playRipple} />
+      <ScenicDiscoveries theme={theme} chapter={spatialChapters[activeIndex]?.id} ready={experienceVisible} portrait={portrait} onRipple={handleRipple} />
     </div>
   );
 }

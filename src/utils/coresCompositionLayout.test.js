@@ -22,6 +22,21 @@ test('each core follows its painted sun crown in both compositions', () => {
   }
 });
 
+test('the three sun faces include their engraving but stop at the painted horizon', () => {
+  for (const [width, height] of [[390, 844], [1440, 900], [844, 390]]) {
+    const portrait = width < height;
+    const projection = getSceneCoverProjection(width, height, portrait ? .5 : 16 / 9);
+    const { anchors, engravings, sunFaces } = getCoresCompositionLayout(projection, width, height, { portrait, contentTop: 140 });
+    sunFaces.forEach((face, i) => {
+      const { left, top } = anchors[i];
+      const bottom = top + face['face-top'] + face['face-height'] - face['face-cut'];
+      assert(face['face-cut'] > 0, 'The sun does not extend its hit area into the water');
+      assert(Math.abs(left + face['face-left'] + face['face-width'] / 2 - engravings[i].left) < .001);
+      assert(engravings[i].top >= top + face['face-top'] && engravings[i].top < bottom);
+    });
+  }
+});
+
 test('satellite surfaces turn while their centers float within a few pixels', () => {
   for (let index = 0; index < 5; index++) {
     const start = coreSatellitePose(index, 0, {});

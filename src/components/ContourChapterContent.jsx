@@ -31,12 +31,13 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
     </svg>
     <ul className="core-satellites" aria-label="The other five foundations">
       {satellites.map(([name, greek], index) =>
-        <li className="core-satellite" key={name} data-love={name === 'Love'}>
+        <li className="core-satellite" key={name} data-love={name === 'Love'} data-chapter-satellite>
           <button type="button" className="core-moon-button" id={`core-moon-${index}`}
             aria-label={`${name}, ${greek}`} aria-expanded={selected === cores.length + index} aria-controls="core-details"
-            onPointerEnter={event => { if (isHoverPointer(event)) onSelect(cores.length + index); }} onPointerLeave={onLeave}
-            onFocus={() => onSelect(cores.length + index)} onBlur={onBlur} onClick={() => onSelect(cores.length + index)}>
-            <span className="core-moon-assembly" aria-hidden="true" data-chapter-contour-art>
+            onPointerEnter={event => { if (isHoverPointer(event)) onSelect(cores.length + index, event.currentTarget); }} onPointerLeave={onLeave}
+            onFocus={event => onSelect(cores.length + index, event.currentTarget)} onBlur={onBlur}
+            onClick={event => onSelect(cores.length + index, event.currentTarget)}>
+            <span className="core-moon-assembly" aria-hidden="true">
               <span className="core-atlas-moon" data-live-contour-art data-live-contour-follow>
                 {isActive && APPEARANCE_IDS.map(appearance =>
                   <span key={appearance} className="case-miniature-skin" data-live-contour-appearance={appearance}
@@ -44,7 +45,7 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
                     <img src={`${import.meta.env.BASE_URL}${caseStudyMoonAsset(appearance)}`} alt="" width="108" height="108" draggable="false" />
                   </span>)}
               </span>
-              <svg className="core-moon-caption" viewBox="0 0 140 140" data-contour-visual>
+              <svg className="core-moon-caption" viewBox="0 0 140 140" data-contour-visual data-chapter-flight-label>
                 <text textAnchor="middle"><textPath href="#core-moon-crown-arc" startOffset="50%">{name}</textPath></text>
                 <text className="core-moon-caption-greek" textAnchor="middle"><textPath href="#core-moon-heel-arc" startOffset="50%">{greek}</textPath></text>
               </svg>
@@ -55,19 +56,25 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
   </div>;
 }
 
-export function ContourCores({ isActive, theme, onContinue }) {
+export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
   const ref = useRef(null);
   const detailRef = useRef(null);
   const [selected, setSelected] = useState(null);
   const desired = useRef(null);
   const latest = useRef({ selected, isActive });
-  latest.current = { selected, isActive };
+  latest.current = { selected, isActive, onSoundFocus };
   useCoresCompositionLayout(ref, isActive);
   useEffect(() => {
     if (!isActive) { desired.current = null; setSelected(null); }
   }, [isActive]);
-  const select = useCallback(index => {
-    if (desired.current === index || !latest.current.isActive) return;
+  const select = useCallback((index, target) => {
+    if (!latest.current.isActive) return;
+    if (latest.current.onSoundFocus) {
+      const label = index === null ? null : (cores[index] ?? satellites[index - cores.length])[0];
+      const rect = target?.getBoundingClientRect();
+      latest.current.onSoundFocus(label?.toLowerCase() ?? null, rect ? (rect.left + rect.width / 2) / innerWidth - .5 : 0);
+    }
+    if (desired.current === index) return;
     desired.current = index;
     changeTextContent(() => setSelected(desired.current), detailRef.current, {
       key: 'cores-detail',
@@ -105,8 +112,9 @@ export function ContourCores({ isActive, theme, onContinue }) {
       {cores.map(([title], index) => <button key={title} id={`core-sun-${index}`} className="core-sun" type="button"
         aria-label={title} aria-expanded={selected === index} aria-controls="core-details"
         aria-describedby={`core-engraving-${index}`}
-        onPointerEnter={event => { if (isHoverPointer(event)) select(index); }} onPointerLeave={leave}
-        onFocus={() => select(index)} onBlur={blur} onClick={() => select(index)}>
+        onPointerEnter={event => { if (isHoverPointer(event)) select(index, event.currentTarget); }} onPointerLeave={leave}
+        onFocus={event => select(index, event.currentTarget)} onBlur={blur} onClick={event => select(index, event.currentTarget)}>
+        <span className="core-sun-face" aria-hidden="true" />
         <span className="core-sun-name"><span className="core-mist-veil" aria-hidden="true" data-contour-visual /><span data-contour-visual>{title}</span></span>
       </button>)}
       {cores.map(([title, greek], index) => <span key={title} id={`core-engraving-${index}`} className="core-sun-engraving" data-contour-visual>{greek}</span>)}

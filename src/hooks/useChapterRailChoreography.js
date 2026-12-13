@@ -10,7 +10,7 @@ import { subscribeThemeContourTransition } from '../state/themeContourTransition
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
 import { setCachedStyleProperty, toggleCachedClass } from '../utils/motionPerformance.js';
 import { NAV_COMPACT_QUERY, NAV_LANDSCAPE_QUERY } from '../utils/homeCompositionLayout.js';
-import { createRailJourney, interpolateRailLayout, railFlightTiming, separateRailItems } from '../utils/chapterRailLayout.js';
+import { createRailJourney, interpolateRailLayout, railFlightTiming, railJourneyKeyframes, separateRailItems } from '../utils/chapterRailLayout.js';
 import { CHAPTER_RAIL_SCROLL_STEP, fitScrollableRail, getChapterRailCapacity, getRailEdgeReveal } from '../utils/chapterRailScroll.js';
 import { createChapterRailEdgeMasks } from '../utils/chapterRailEdgeMasks.js';
 
@@ -323,12 +323,9 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         if (!flights.length && navigation.startedAt && !reducedQuery.matches && progress < 1) {
           // Animate the long flight on the compositor; JS only tracks the small
           // drift of the painting underneath it. A busy dissolve cannot stall it.
-          const poses = Array.from({ length: 121 }, (_, index) => navigation.journey(index / 120));
+          const poses = railJourneyKeyframes(navigation.journey);
           flights = itemRefs.current.map((item, index) => {
-            const flight = item.animate(poses.map((pose, frameIndex) => ({
-              offset: frameIndex / 120,
-              transform: `translate3d(${pose[index].x}px, ${pose[index].y}px, 0)`,
-            })), { duration: navigation.duration * (1 - navigation.segmentStart), fill: 'both', easing: 'linear' });
+            const flight = item.animate(poses[index], { duration: navigation.duration * (1 - navigation.segmentStart), fill: 'both', easing: 'linear' });
             flight.id = 'chapter-rail-flight';
             flight.startTime = navigation.startedAt + navigation.duration * navigation.segmentStart;
             return flight;

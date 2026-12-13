@@ -1,5 +1,6 @@
 import { getPaintedSubjects } from './paintedSubjects.js';
-import { GATE_WALLPAPER_DEPTH, WALLPAPER_ORBIT_DEPTH } from '../utils/wallpaperMotion.js';
+import { GATE_WALLPAPER_DEPTH } from '../utils/wallpaperMotion.js';
+import { MERIDIAN_ECLIPSE_DEPTH, meridianGateRegion } from './meridianHome.js';
 
 export const HOME_SOUND_ROOT = 'audio/home-v1/';
 export const RIPPLE_TAKE_SECONDS = 1.65;
@@ -24,7 +25,7 @@ function soundZones(portrait) {
     cue('cloak', region('cloth'), .74, .70, 3850, 2.5),
     cue('leaves', region('canopy'), .74, .65, 7200, 1.35),
     cue('leaves', portrait ? [.963, .780, .115, .138] : [.976, .737, .087, .202], 1.18, .51, 6300, 1.27),
-    cue('celestial', region('orbit'), WALLPAPER_ORBIT_DEPTH, .57, 7300, 1.38),
+    cue('celestial', region('orbit'), MERIDIAN_ECLIPSE_DEPTH, .57, 7300, 1.38),
     ...(portrait ? [
       [.253, .478, .145, .047], [.774, .495, .178, .064], [.912, .562, .119, .055],
     ] : [[.221, .454, .166, .086], [.239, .579, .104, .081], [.788, .508, .206, .094]])
@@ -34,7 +35,7 @@ function soundZones(portrait) {
       .map(ellipse => cue('thunder', ellipse, 0, .43, 2200, .94)),
     ...(portrait ? [[.513, .592, .232, .126], [.516, .701, .353, .044]]
       : [[.500, .480, .159, .188], [.501, .680, .284, .075]])
-      .map(ellipse => cue('gate', ellipse, GATE_WALLPAPER_DEPTH, .59, 5600, 1.37)),
+      .map(ellipse => cue('gate', meridianGateRegion(ellipse, portrait), GATE_WALLPAPER_DEPTH, .59, 5600, 1.37)),
   ];
 }
 

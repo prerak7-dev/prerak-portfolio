@@ -1,7 +1,19 @@
 import { HOME_COMPACT_QUERY, NAV_COMPACT_QUERY, NAV_LANDSCAPE_QUERY } from '../utils/homeCompositionLayout.js';
+import { PORTRAIT_ARTWORK_QUERY } from '../data/cinematicViewport.js';
 import { gateSealStyles } from './gateSealStyles.js';
 
 export const homeCompositionStyles = `
+  @font-face {
+    font-family: 'Syne'; src: url('${import.meta.env.BASE_URL}fonts/Syne.ttf') format('truetype');
+    font-style: normal; font-weight: 400 800; font-display: swap;
+  }
+  @font-face {
+    font-family: 'Manrope'; src: url('${import.meta.env.BASE_URL}fonts/Manrope.ttf') format('truetype');
+    font-style: normal; font-weight: 200 800; font-display: swap;
+  }
+  .gateway-static-plate .gateway-living-layer {
+    animation: none; will-change: auto; translate: none;
+  }
   .gateway-living-layer > .gate-seal-painted-face {
     position: absolute; height: auto; aspect-ratio: 1; object-fit: contain;
     translate: -50% -50%; transform: none; transform-origin: center;
@@ -147,19 +159,72 @@ export const homeCompositionStyles = `
     position: absolute; margin: 0; padding: 0; max-width: none;
   }
   .archive-viewport .home-composition .intro-manifesto {
-    left: var(--home-thought-left); top: var(--home-thought-top);
-    width: var(--home-motto-width); gap: 6px;
+    --scene-display-font: 'Manrope', sans-serif; --scene-display-weight: 650; --scene-display-case: none;
+    left: var(--home-thought-left, 12%); top: var(--home-thought-top, 41%); bottom: auto;
+    display: block; width: max-content; white-space: nowrap;
+    translate: var(--traveller-depth-x, 0px) calc(-50% + var(--traveller-depth-y, 0px));
   }
-  .archive-viewport .home-composition .intro-manifesto-line { font-size: 18.4px; line-height: 1.25; }
+  .archive-viewport .home-composition .intro-manifesto-line { font-size: 16px; line-height: 1.25; transform: none; }
   .archive-viewport [data-home-awaiting] { visibility: hidden !important; }
-  .archive-viewport .home-composition .intro-manifesto-line { transform: translateX(calc(var(--manifesto-index) * 12px)); }
-  .archive-viewport .home-composition .intro-role-orbit {
-    left: calc(var(--home-sky-left) + var(--home-motto-width) + 24px); top: var(--home-sky-top);
-    width: calc(var(--home-sky-width) - var(--home-motto-width) - 24px);
+  .archive-viewport .home-composition .ecliptic-typography {
+    --ecliptic-lead: 20px; --ecliptic-word: 72px; --ecliptic-credit: 14px;
+    --ecliptic-word-drop: var(--home-index-word-drop, 24px);
+    --ecliptic-credit-drop: var(--home-index-credit-drop, 81px);
+    --ecliptic-ink: #fff4df; --ecliptic-secondary: #f2dfb8;
+    left: var(--home-index-left, 13%); top: var(--home-index-top, 16%);
+    width: max-content; display: grid; gap: 0; z-index: 2;
+    text-align: left; color: var(--ecliptic-ink);
+    translate: var(--eclipse-depth-x, 0px) var(--eclipse-depth-y, 0px);
   }
-  .archive-viewport .home-composition .intro-role-orbit::before { display: none; }
-  .archive-viewport .home-composition .intro-copy-stage .intro-role {
-    width: 100%; min-height: 0; font-size: var(--home-role-size, 28px); line-height: 1.12; overflow-wrap: normal;
+  .archive-viewport[class*="-light"] .home-composition .ecliptic-typography {
+    --ecliptic-ink: #271e21; --ecliptic-secondary: #4f383c;
+  }
+  .archive-viewport .home-composition .ecliptic-typography::before { display: none; }
+  .archive-viewport .ecliptic-typography :is(.ecliptic-title, .ecliptic-credit) {
+    margin: 0; color: inherit; text-shadow: none; letter-spacing: 0;
+  }
+  .archive-viewport .ecliptic-title { display: grid; gap: max(3px, calc(var(--ecliptic-word-drop) - var(--ecliptic-lead))); width: max-content; }
+  .archive-viewport .ecliptic-title span { display: block; white-space: nowrap; }
+  .archive-viewport .ecliptic-title .ecliptic-lead { font: 750 var(--ecliptic-lead)/1 'Manrope', sans-serif !important; text-transform: uppercase; }
+  .archive-viewport .ecliptic-title .ecliptic-word { font: 735 var(--ecliptic-word)/.98 'Syne', sans-serif !important; text-transform: none; }
+  .archive-viewport .ecliptic-typography .ecliptic-credit {
+    margin-left: min(var(--home-index-credit-inset, 25vw), calc(100% - 112px));
+    margin-top: max(5px, calc(var(--ecliptic-credit-drop) - .98 * var(--ecliptic-word)));
+    color: var(--ecliptic-secondary); white-space: nowrap;
+    font: 625 var(--ecliptic-credit)/1.25 'Manrope', sans-serif !important; text-transform: none;
+  }
+  @media (min-width: 1200px) and (min-height: 650px) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 26px; --ecliptic-word: 100px; --ecliptic-credit: 19px; }
+  }
+  @media (min-width: 1680px) and (min-height: 900px) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 32px; --ecliptic-word: 124px; --ecliptic-credit: 22px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 15px; --ecliptic-word: 49px; --ecliptic-credit: 12px; }
+  }
+  @media (orientation: landscape) and (max-width: 650px) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 12px; --ecliptic-word: 34px; --ecliptic-credit: 11px; }
+    .archive-viewport .ecliptic-typography .ecliptic-credit {
+      margin-left: max(var(--home-index-credit-inset, 25vw), calc(var(--home-thought-left, 9vw) + var(--home-motto-width, 184px) + 8px - var(--home-index-left, 13vw)));
+    }
+  }
+  @media ${PORTRAIT_ARTWORK_QUERY} {
+    .archive-viewport .home-composition .ecliptic-typography {
+      --ecliptic-lead: 19px; --ecliptic-word: 44px; --ecliptic-credit: 15px;
+      top: max(var(--home-index-top, 18%), calc(var(--mobile-nav-top, 110px) + 62px));
+    }
+  }
+  @media (min-width: 650px) and (max-width: 1100px) and (orientation: portrait) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 25px; --ecliptic-word: 64px; --ecliptic-credit: 19px; }
+  }
+  @media (orientation: portrait) and (max-height: 700px) {
+    .archive-viewport .home-composition .ecliptic-typography {
+      --ecliptic-lead: 13px; --ecliptic-word: 31px; --ecliptic-credit: 11px;
+      --ecliptic-word-drop: 15px; --ecliptic-credit-drop: 33px;
+    }
+  }
+  @media (forced-colors: active) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-ink: CanvasText; --ecliptic-secondary: CanvasText; }
   }
   .archive-viewport .home-composition .intro-actions {
     left: var(--home-water-left); top: var(--home-water-top); width: 170px;
@@ -232,19 +297,7 @@ export const homeCompositionStyles = `
     .archive-viewport .chapter-rail.is-orbit-rail .chapter-scroll-arrow.next { right: 0; }
   }
   @media ${HOME_COMPACT_QUERY} {
-    .archive-viewport .home-composition .intro-copy-stage {
-      inset: 76px 20px 190px; width: auto; height: auto; display: flex;
-      flex-direction: column; justify-content: flex-start; gap: 16px;
-      overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-      pointer-events: auto;
-    }
-    .archive-viewport .home-composition .intro-copy-stage > * {
-      position: relative; inset: auto; width: 100%; height: auto;
-      max-height: none; display: block; flex: none;
-    }
-    .archive-viewport .home-composition .intro-manifesto { display: flex; flex-wrap: wrap; gap: 0 6px; }
-    .archive-viewport .home-composition .intro-manifesto-line { transform: none; font-size: 18.4px; }
-    .archive-viewport .home-composition .intro-role-orbit { display: grid; }
+    .archive-viewport .home-composition .intro-manifesto-line { transform: none; font-size: 14px; }
     .archive-viewport .home-composition .intro-copy-stage .intro-role { font-size: 24px; line-height: 1.08; }
     .archive-viewport .home-composition .intro-copy-stage .intro-status { font-size: 16px; line-height: 1.3; }
     .archive-viewport .home-composition .intro-actions a { font-size: 18px; }
@@ -303,11 +356,13 @@ export const homeCompositionStyles = `
     .archive-viewport .case-focus-modes button span { display: none; }
   }
   @media ${NAV_COMPACT_QUERY} {
-    .archive-viewport .home-composition .intro-copy-stage { top: calc(var(--mobile-nav-top) + 64px); bottom: calc(var(--mobile-dock-bottom) + 90px); }
     .archive-app .archive-viewport .spatial-lore-guide .lore-parchment { top: calc(var(--mobile-nav-top) + 64px); }
   }
+  @media (orientation: portrait) and (max-height: 640px) {
+    .archive-viewport .home-composition .intro-manifesto-line { font-size: 12px; }
+  }
   @media ${NAV_LANDSCAPE_QUERY} {
-    .archive-viewport .home-composition .intro-copy-stage { top: calc(var(--mobile-header-top) + 72px); right: calc(38% + 16px); bottom: calc(var(--mobile-dock-bottom) + 138px); }
+    .archive-viewport .home-composition .intro-manifesto-line { font-size: 12px; }
     .archive-viewport .home-composition .intro-gate-entry { left: 20px; right: auto; bottom: calc(var(--mobile-dock-bottom) + 78px); }
     .archive-app .archive-viewport .spatial-lore-guide .lore-parchment {
       top: calc(var(--mobile-header-top) + 72px); left: max(20px, env(safe-area-inset-left)); right: auto;

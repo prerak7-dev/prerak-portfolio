@@ -18,6 +18,7 @@ export function gatewayPlateOpacity(handoff) {
 
 export const THEME_CONTOUR_TRANSITION_DURATION_MS = 3000;
 export const BOOT_CONTOUR_TRANSITION_DURATION_MS = 2600;
+export const CHAPTER_RAIL_FLIGHT_MS = 3000;
 
 // Keep native scrolling responsive to tiny movements in either direction.
 export const SCROLL_PASSAGE_ACCELERATION = .35;

@@ -21,7 +21,7 @@ import { loadCinematicGeometryField } from '../utils/cinematicGeometryField.js';
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
 import { gatewayDissolveProgress } from '../utils/cinematicTiming.js';
 import { CONTOUR_NOISE_GLSL, CONTOUR_HANDOFF_GLSL } from '../utils/contourDissolveShader.js';
-import { gateSealFaceBounds, gateSealDissolveProgress } from '../utils/gateSealMotion.js';
+import { gateSealFaceBounds } from '../utils/gateSealMotion.js';
 import { GATE_SEAL_SHAPE_GLSL, GATE_SEAL_ART_EXTENT } from '../utils/gateSealArtwork.js';
 import { getGateSealPose, subscribeGateSealTurn } from '../state/gateSealTurnStore.js';
 import { retryAssetLoad } from '../utils/assetLoadRetry.js';
@@ -30,16 +30,19 @@ import { getPaintedBackdropClip, getPaintedSubjects, MAX_PAINTED_SUBJECTS } from
 import { PAINTED_SUBJECT_GLSL } from '../utils/paintedSubjectShader.js';
 import { discoveryContext, MAX_DISCOVERIES } from '../utils/scenicDiscoveries.js';
 import { scenicDiscoveryField } from '../state/scenicDiscoveryStore.js';
-import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, WALLPAPER_ORBIT_DEPTH, wallpaperReveal } from '../utils/wallpaperMotion.js';
+import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, WALLPAPER_ORBIT_DEPTH, WALLPAPER_REVEAL_END, WALLPAPER_REVEAL_START, wallpaperReveal } from '../utils/wallpaperMotion.js';
 import { setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js';
 import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
-import { isLightAppearance } from '../data/themeAppearance.js';
+import { getSeason, isLightAppearance } from '../data/themeAppearance.js';
 import { caseStudyLens } from '../state/caseStudyLens.js';
 import { WALLPAPER_LAYERS_GLSL } from '../utils/wallpaperLayerShader.js';
 import { preloadImageUrl } from '../utils/preloadAssets.js';
 import { createTracerAnimation } from '../utils/tracerAnimation.js';
 import { createPaintedMotionClock, paintedMotionSample } from '../utils/paintedMotionClock.js';
+import { GATE_LEAVES, gateLeafPerspective, gateLeafPose, gatePassageProgress } from '../utils/hingedGateMotion.js';
+import { HINGED_GATE_GLSL } from '../utils/hingedGateShader.js';
+import { MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RIMS, MERIDIAN_ECLIPSE_RISE, MERIDIAN_ECLIPSE_TURN_SECONDS } from '../data/meridianHome.js';
 
 const MAX_PIXEL_RATIO = 2;
 const MAX_RENDER_PIXELS = 2560 * 1440;
@@ -119,10 +122,15 @@ const FRAGMENT_SHADER = `
   uniform vec4 uOutgoingSeal;
   uniform vec4 uIncomingSeal;
   uniform vec2 uSealAngles;
+  uniform vec4 uGateLeft, uGateRight, uGateBase, uGateHinges;
+  uniform float uGateIllumination;
   uniform vec2 uWallpaperOffset;
   uniform sampler2D uOutgoingBacking, uOutgoingMatte, uIncomingBacking, uIncomingMatte;
   uniform sampler2D uOutgoingSceneMatte, uIncomingSceneMatte;
   uniform sampler2D uOutgoingSky, uIncomingSky;
+  uniform sampler2D uOutgoingEclipse, uIncomingEclipse;
+  uniform vec4 uOutgoingEclipseLight, uIncomingEclipseLight;
+  uniform float uOutgoingEclipseRise, uIncomingEclipseRise, uEclipseTurn;
   uniform float uOutgoingLayers, uIncomingLayers;
   uniform float uOutgoingTerrain, uIncomingTerrain;
   uniform float uOutgoingPaperDelta, uIncomingPaperDelta;
@@ -206,6 +214,7 @@ const FRAGMENT_SHADER = `
   }
 
   ${WALLPAPER_LAYERS_GLSL}
+  ${HINGED_GATE_GLSL}
 
   void main() {
     vec2 viewportPixel = vec2(vUv.x * uViewport.x, (1.0 - vUv.y) * uViewport.y);
@@ -228,9 +237,9 @@ const FRAGMENT_SHADER = `
     );
     float outgoingActorCoverage, incomingActorCoverage;
     vec2 outgoingPoint = vec2(sampleUv.x, 1.0 - sampleUv.y);
-    vec4 sceneColor = composeWallpaperLayers(uScene, uOutgoingBacking, uOutgoingMatte, uOutgoingSceneMatte, uOutgoingSky,
+    vec4 sceneColor = composeWallpaperLayers(uScene, uOutgoingBacking, uOutgoingMatte, uOutgoingSceneMatte, uOutgoingSky, uOutgoingEclipse,
       outgoingPoint, uProjection.zw, uOutgoingSeal, uSealAngles.x, 0., uOutgoingLayers, uOutgoingTerrain, uOutgoingPaperDelta, uOutgoingWallpaperMoon,
-      uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
+      uOutgoingEclipseLight, uOutgoingEclipseRise, uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
     if (uActorIdle > .5) {
       float coverage = smoothstep(0., .02, outgoingActorCoverage);
       if (coverage < .00001) discard;
@@ -239,12 +248,21 @@ const FRAGMENT_SHADER = `
       return;
     }
     vec2 incomingPoint = vec2(incomingSampleUv.x, 1.0 - incomingSampleUv.y);
-    vec4 incomingColor = composeWallpaperLayers(uIncomingScene, uIncomingBacking, uIncomingMatte, uIncomingSceneMatte, uIncomingSky,
+    vec4 incomingColor = composeWallpaperLayers(uIncomingScene, uIncomingBacking, uIncomingMatte, uIncomingSceneMatte, uIncomingSky, uIncomingEclipse,
       incomingPoint, uIncomingProjection.zw, uIncomingSeal, uSealAngles.y, 1., uIncomingLayers, uIncomingTerrain, uIncomingPaperDelta, uIncomingWallpaperMoon,
-      uIncomingCaseOrigin, uIncomingCaseDestination, uIncomingCaseLight, uIncomingCaseFocus, incomingActorCoverage);
+      uIncomingEclipseLight, uIncomingEclipseRise, uIncomingCaseOrigin, uIncomingCaseDestination, uIncomingCaseLight, uIncomingCaseFocus, incomingActorCoverage);
+    vec4 aperture = vec4(sceneColor.rgb, 0.);
+    float stonework = 0.;
+    if (uGateIllumination > .00001) {
+      vec2 travel = uWallpaperOffset * uOutgoingLayers;
+      vec2 gateShift = travel * smoothstep(${WALLPAPER_REVEAL_START}, ${WALLPAPER_REVEAL_END}, length(travel)) * ${GATE_WALLPAPER_DEPTH} / uProjection.zw;
+      vec2 gatePoint = outgoingPoint - gateShift;
+      aperture = movingThreshold(sceneColor.rgb, incomingColor.rgb, gatePoint);
+      sceneColor.rgb = aperture.rgb;
+      stonework = max(aperture.a, readPainting(uOutgoingSceneMatte, gatePoint).g);
+    }
     vec4 geometry = texture2D(uGeometry, sampleUv);
     ${CONTOUR_HANDOFF_GLSL}
-
     vec3 gradedScene = sceneColor.rgb;
     vec3 gradedIncoming = incomingColor.rgb;
     if (uApplyGrade > 0.5) {
@@ -257,6 +275,11 @@ const FRAGMENT_SHADER = `
       handoff = mist.x;
       mistEdge = mist.y;
     }
+    // The leaves and the masonry travel through the same bank of mist.
+    // Hold the painted structure together while the view first opens.
+    float thresholdHold = stonework * (1. - smoothstep(.18, .48, uProgress));
+    handoff *= 1. - thresholdHold * .83;
+    mistEdge *= 1. - thresholdHold * .75;
 
     float sceneWeight = (1.0 - handoff) * sceneColor.a * sceneCoverage;
     float incomingWeight = handoff * incomingColor.a * incomingCoverage;
@@ -381,6 +404,11 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uOutgoingSeal: { value: new THREE.Vector4() },
         uIncomingSeal: { value: new THREE.Vector4() },
         uSealAngles: { value: new THREE.Vector2() },
+        uGateLeft: { value: new THREE.Vector4() },
+        uGateRight: { value: new THREE.Vector4() },
+        uGateBase: { value: new THREE.Vector4() },
+        uGateHinges: { value: new THREE.Vector4(1, 0, 1, 0) },
+        uGateIllumination: { value: 0 },
         uActorIdle: { value: 0 },
         uActorTime: { value: 0 },
         uActorStrength: { value: 0 },
@@ -389,6 +417,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uIncomingBacking: { value: null }, uIncomingMatte: { value: null },
         uOutgoingSceneMatte: { value: null }, uIncomingSceneMatte: { value: null },
         uOutgoingSky: { value: null }, uIncomingSky: { value: null },
+        uOutgoingEclipse: { value: null }, uIncomingEclipse: { value: null },
+        uOutgoingEclipseLight: { value: new THREE.Vector4() }, uIncomingEclipseLight: { value: new THREE.Vector4() },
+        uOutgoingEclipseRise: { value: 0 }, uIncomingEclipseRise: { value: 0 }, uEclipseTurn: { value: 0 },
         uOutgoingTerrain: { value: 0 }, uIncomingTerrain: { value: 0 },
         uOutgoingPaperDelta: { value: 0 }, uIncomingPaperDelta: { value: 0 },
         uOutgoingWallpaperMoon: { value: new THREE.Vector4() }, uIncomingWallpaperMoon: { value: new THREE.Vector4() },
@@ -523,6 +554,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           || textures.backing === material.uniforms.uIncomingBacking.value) continue;
         for (const texture of [textures.backing, textures.matte, textures.sceneMatte]) texture.dispose();
         textures.sky?.dispose();
+        textures.eclipse?.dispose();
+        textures.clean?.dispose();
         wallpaperTextures.delete(key);
       }
       canvas.dataset.sceneTextures = String(sceneTextures.size);
@@ -589,17 +622,35 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       setCachedStyleProperty(coreAtlas, '--atlas-depth-y', `${(offset.y * depth).toFixed(2)}px`);
     };
     let gateEntry;
-    const syncGateWallpaper = (strength) => {
+    let travellerThoughts;
+    let eclipseCopy;
+    const syncHomeWallpaper = (strength, eclipseHeight = 0, eclipseRise = 1) => {
+      if (isBootCanvas) return;
       if (!gateEntry?.isConnected) gateEntry = wallpaperRoot?.querySelector('.gate-seal-entry');
-      if (!gateEntry) return;
+      if (!travellerThoughts?.isConnected) travellerThoughts = wallpaperRoot?.querySelector('[data-home-scene-anchor="traveller"]');
+      if (!eclipseCopy?.isConnected) eclipseCopy = wallpaperRoot?.querySelector('[data-home-scene-anchor="eclipse"]');
       const offset = material.uniforms.uWallpaperOffset.value;
-      const depth = strength * GATE_WALLPAPER_DEPTH * wallpaperReveal(offset.length() * strength);
-      setCachedStyleProperty(gateEntry, '--gate-wallpaper-x', `${(offset.x * depth).toFixed(3)}px`);
-      setCachedStyleProperty(gateEntry, '--gate-wallpaper-y', `${(offset.y * depth).toFixed(3)}px`);
+      const motion = strength * wallpaperReveal(offset.length() * strength);
+      if (gateEntry) {
+        setCachedStyleProperty(gateEntry, '--gate-wallpaper-x', `${(offset.x * motion * GATE_WALLPAPER_DEPTH).toFixed(3)}px`);
+        setCachedStyleProperty(gateEntry, '--gate-wallpaper-y', `${(offset.y * motion * GATE_WALLPAPER_DEPTH).toFixed(3)}px`);
+      }
+      if (travellerThoughts) {
+        setCachedStyleProperty(travellerThoughts, '--traveller-depth-x', `${(offset.x * motion * HOME_TRAVELLER_DEPTH).toFixed(3)}px`);
+        setCachedStyleProperty(travellerThoughts, '--traveller-depth-y', `${(offset.y * motion * HOME_TRAVELLER_DEPTH).toFixed(3)}px`);
+      }
+      if (eclipseCopy) {
+        const orbitX = offset.x * motion * MERIDIAN_ECLIPSE_DEPTH;
+        const orbitY = offset.y * motion * MERIDIAN_ECLIPSE_DEPTH;
+        const rise = eclipseHeight * MERIDIAN_ECLIPSE_RISE * (1 - eclipseRise);
+        // Match the satellite's projected position rather than its rotating pigment.
+        setCachedStyleProperty(eclipseCopy, '--eclipse-depth-x', `${orbitX.toFixed(3)}px`);
+        setCachedStyleProperty(eclipseCopy, '--eclipse-depth-y', `${(orbitY + rise).toFixed(3)}px`);
+      }
     };
 
     const clear = (reason = 'idle') => {
-      if (gateEntry) syncGateWallpaper(0);
+      if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
       canvas.style.visibility = 'hidden';
       canvas.dataset.sealState = reason;
@@ -607,6 +658,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       delete canvas.dataset.dissolveSource;
       delete canvas.dataset.dissolveMaterial;
       delete canvas.dataset.dissolveProgress;
+      delete canvas.dataset.gateAperture;
+      delete canvas.dataset.eclipseRise;
+      delete canvas.dataset.eclipseTurn;
       canvas.dataset.actorState = reason;
       delete canvas.dataset.caseFlight;
       if (!className.includes('boot-contour-dissolve')) caseStudyLens.setSurface(null);
@@ -618,11 +672,12 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (!entry) return null;
       if (wallpaperTextures.has(entry)) return wallpaperTextures.get(entry);
       if (!wallpaperRequests.has(entry)) {
-        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water];
+        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse];
         const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
-          .then(([backing, matte, sceneMatte, sky]) => {
+          .then(([backing, matte, sceneMatte, sky, clean, eclipse]) => {
             if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
-              || ((entry.sky || entry.water) && !sky?.naturalWidth)) {
+              || ((entry.sky || entry.water) && !sky?.naturalWidth)
+              || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))) {
               if (!disposed) wallpaperTextures.set(entry, null);
               return null;
             }
@@ -631,6 +686,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
               paperDelta: Boolean(entry.delta),
               sceneMatte: createTexture(sceneMatte), readyAt: performance.now(),
               sky: sky ? createTexture(sky, !entry.water) : null,
+              clean: clean ? createTexture(clean, true) : null,
+              eclipse: eclipse ? createTexture(eclipse, true) : null,
               terrain: entry.water ? 2 : Number(Boolean(entry.sky)),
               face: Boolean(entry.face && sky?.naturalWidth),
             };
@@ -653,9 +710,27 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms[`u${side}Matte`].value = textures?.matte ?? null;
       material.uniforms[`u${side}SceneMatte`].value = textures?.sceneMatte ?? null;
       material.uniforms[`u${side}Sky`].value = textures?.sky ?? null;
+      material.uniforms[`u${side}Eclipse`].value = textures?.eclipse ?? null;
+      if (textures?.eclipse) {
+        const landing = side === 'Incoming' && themeTransition.active && themeTransition.kind === 'chapter'
+          && themeTransition.sceneIndex !== 0
+          && (wallpaperRoot?.dataset.chapter !== 'intro' || wallpaperRoot?.dataset.chapterCopyPhase === 'exiting');
+        const rise = landing ? 0 : smootherStep(Number(wallpaperRoot?.dataset.meridianRise ?? 0));
+        material.uniforms[`u${side}EclipseRise`].value = rise;
+        material.uniforms[`u${side}EclipseLight`].value.set(...MERIDIAN_ECLIPSE_RIMS[getSeason(appearance)], Number(isLightAppearance(appearance)));
+        if (side === 'Outgoing') {
+          canvas.dataset.eclipseRise = rise.toFixed(4);
+          canvas.dataset.eclipseTurn = material.uniforms.uEclipseTurn.value.toFixed(4);
+        }
+      } else if (side === 'Outgoing') {
+        delete canvas.dataset.eclipseRise;
+        delete canvas.dataset.eclipseTurn;
+      }
       material.uniforms[`u${side}Terrain`].value = textures?.terrain ?? 0;
       material.uniforms[`u${side}PaperDelta`].value = textures?.paperDelta ? 1 : 0;
-      const moon = textures && getWallpaperMoon(image.currentSrc || image.src);
+      const moon = textures?.terrain === 1
+        ? MERIDIAN_ECLIPSE[image.naturalHeight > image.naturalWidth ? 'portrait' : 'wide']
+        : textures && getWallpaperMoon(image.currentSrc || image.src);
       if (moon) material.uniforms[`u${side}WallpaperMoon`].value.fromArray(moon);
       else material.uniforms[`u${side}WallpaperMoon`].value.set(0, 0, 0, 0);
       const now = performance.now();
@@ -684,15 +759,16 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         material.uniforms[`u${side}CaseLight`].value = Number(light);
       }
       material.uniforms[`u${side}Layers`].value = layerStrength;
+      return textures?.clean ?? null;
     };
 
     const setActorProfiles = (sceneIndex, image, incoming = false, enabled = true, appearance = themeRef.current) => {
       const side = incoming ? 'Incoming' : 'Outgoing';
-      setWallpaperLayers(side, image, enabled && !className.includes('boot-contour-dissolve'), appearance);
+      const clean = setWallpaperLayers(side, image, enabled && (!isBootCanvas || incoming && sceneIndex === 0), appearance);
       const portrait = image.naturalHeight > image.naturalWidth;
       material.uniforms[`u${side}DiscoveryContext`].value = enabled ? discoveryContext(sceneIndex, appearance, portrait) : -1;
       const key = `${sceneIndex}:${portrait}:${enabled}`;
-      if (actorProfileKeys[Number(incoming)] === key) return;
+      if (actorProfileKeys[Number(incoming)] === key) return clean;
       actorProfileKeys[Number(incoming)] = key;
       const subjects = enabled ? getPaintedSubjects(sceneIndex, portrait) : [];
       material.uniforms[`u${side}BackdropClip`].value.set(...getPaintedBackdropClip(sceneIndex, portrait));
@@ -702,6 +778,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         material.uniforms[`u${side}ActorMotion`].value[i].set(subject.mode, Math.PI * 2 / subject.period, subject.amount, subject.scroll);
         material.uniforms[`u${side}ActorEdges`].value[i].set(subject.horizon, portrait ? .005 : .009);
       });
+      return clean;
     };
 
     const drawRestingSubjects = sceneIndex => {
@@ -720,9 +797,12 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms.uIncomingProjection.value.copy(material.uniforms.uProjection.value);
       material.uniforms.uOutgoingSeal.value.set(0, 0, 0, 0);
       material.uniforms.uIncomingSeal.value.set(0, 0, 0, 0);
-      setActorProfiles(sceneIndex, image);
+      const clean = setActorProfiles(sceneIndex, image);
+      material.uniforms.uScene.value = clean ?? texture;
       setWallpaperLayers('Incoming', image, false);
-      syncGateWallpaper(sceneIndex === 0 ? material.uniforms.uOutgoingLayers.value : 0);
+      if (sceneIndex === 0) syncHomeWallpaper(material.uniforms.uOutgoingLayers.value,
+        clean ? projection.height : 0, material.uniforms.uOutgoingEclipseRise.value);
+      else syncHomeWallpaper(0);
       syncCoreWallpaper(sceneIndex === 1 ? material.uniforms.uOutgoingLayers.value : 0);
       canvas.style.visibility = 'visible';
       renderer.render(scene, camera);
@@ -736,6 +816,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       delete canvas.dataset.dissolveSource;
       delete canvas.dataset.dissolveMaterial;
       delete canvas.dataset.dissolveProgress;
+      delete canvas.dataset.gateAperture;
     };
 
     const applyThemeGrades = (outgoingTheme, incomingTheme, progress = 0) => {
@@ -785,8 +866,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const draw = (now = performance.now()) => {
       frame = 0;
-      if (disposed || reducedMotion || document.hidden) {
-        clear(document.hidden ? 'hidden' : 'reduced-motion');
+      if (disposed || document.hidden) return;
+      if (reducedMotion) {
+        clear('reduced-motion');
         return;
       }
       const actorsReady = !className.includes('boot-contour-dissolve')
@@ -794,6 +876,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (actorsReady) actorVisibleAt ??= actorTime;
       else actorVisibleAt = null;
       material.uniforms.uActorTime.value = actorTime;
+      const eclipseTurn = ((actorTime - (actorVisibleAt ?? actorTime)) % MERIDIAN_ECLIPSE_TURN_SECONDS) * Math.PI * 2 / MERIDIAN_ECLIPSE_TURN_SECONDS;
+      material.uniforms.uEclipseTurn.value = eclipseTurn;
       const discoveries = className.includes('boot-contour-dissolve') ? [] : scenicDiscoveryField.sample(now);
       material.uniforms.uDiscoveryCount.value = discoveries.length;
       discoveries.forEach((discovery, index) => {
@@ -816,6 +900,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       // would reveal another dissolve instead of the final painting.
       if (themeTransitionActive && themeTransition.fromTheme === 'boot'
         && !className.includes('boot-contour-dissolve')) {
+        const home = getProjectionNode(0);
+        if (home?.naturalWidth) prepareWallpaperLayers(home);
         clear();
         return;
       }
@@ -836,12 +922,11 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       const sealPreviewActive = !themeTransitionActive && sealPose.dissolving
         && sealPose.theme === themeRef.current && motion.scenePosition < .00001
         && sealPose.angle > .00001 && !className.includes('boot-contour-dissolve');
-      const continuingSeal = themeTransitionActive && themeTransition.kind === 'chapter'
-        && themeTransition.sceneIndex === 0 && themeTransition.targetSceneIndex === 1
-        && themeTransition.initialProgress > 0 && sealPreview?.theme === themeTransition.fromTheme;
+      const continuingSeal = themeTransitionActive && themeTransition.gateEntry
+        && themeTransition.sceneIndex === 0 && themeTransition.targetSceneIndex === 1;
 
       if (themeTransitionActive) {
-        progress = themeTransition.progress;
+        progress = continuingSeal ? gatePassageProgress(themeTransition.linearProgress) : themeTransition.progress;
         outgoingImage = themeTransition.fromImage;
         incomingImage = themeTransition.toImage;
         geometryImage = themeTransition.geometryImage;
@@ -857,7 +942,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       } else if (sealPreviewActive) {
         const geometryResource = requestResource(getCinematicGeometryAsset(themeRef.current, 0, 0));
         if (!geometryResource?.image) { clear('geometry-loading'); return; }
-        progress = gateSealDissolveProgress(sealPose.angle);
+        // Aperture only. Nothing outside the physical opening can see Cores
+        // while the visitor is still holding or reversing the seal.
+        progress = 0;
         outgoingImage = getProjectionNode(0);
         incomingImage = getProjectionNode(1);
         geometryImage = geometryResource.image;
@@ -921,7 +1008,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
       let projection;
       let incomingProjection;
-      const carriesSealPreview = continuingSeal && sealPreview.theme === outgoingTheme;
+      const carriesSealPreview = continuingSeal && sealPreview?.theme === outgoingTheme;
       if (themeTransitionActive) {
         if (themeTransitionProjectionToken !== themeTransition.token) {
           themeTransitionProjection = null;
@@ -955,8 +1042,24 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           fallbackProjection,
           width,
         );
-        if (sealPreviewActive) sealPreview = { theme: outgoingTheme, outgoingProjection: projection, incomingProjection };
-        else sealPreview = null;
+        if (sealPreviewActive) {
+          const portrait = outgoingImage.naturalHeight > outgoingImage.naturalWidth;
+          const hinge = gateSealFaceBounds(portrait);
+          const center = projection.left + hinge.x * projection.width;
+          const shift = center - (incomingProjection.left + .5 * incomingProjection.width);
+          // See Cores through the gate, then ease the camera back to its
+          // chapter framing. Overscan keeps the moving painting edge hidden.
+          const overscan = Math.abs(shift) / incomingProjection.width;
+          const extraHeight = incomingProjection.height * overscan;
+          incomingProjection = {
+            ...incomingProjection,
+            left: incomingProjection.left + shift - Math.abs(shift),
+            top: incomingProjection.top - extraHeight,
+            width: incomingProjection.width + Math.abs(shift) * 2,
+            height: incomingProjection.height + extraHeight * 2,
+          };
+          sealPreview = { theme: outgoingTheme, outgoingProjection: projection, incomingProjection };
+        } else sealPreview = null;
       }
       const source = sourceField?.source || [0.5, 0.5];
       applyThemeGrades(outgoingTheme, incomingTheme, progress);
@@ -977,15 +1080,29 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       setSealBounds(material.uniforms.uOutgoingSeal, outgoingImage, outgoingIsHome);
       setSealBounds(material.uniforms.uIncomingSeal, incomingImage, incomingIsHome);
       material.uniforms.uSealAngles.value.set(THREE.MathUtils.degToRad(outgoingAngle), THREE.MathUtils.degToRad(incomingAngle));
-      setActorProfiles(outgoingSceneIndex, outgoingImage, false, outgoingTheme !== 'boot', outgoingTheme);
-      setActorProfiles(incomingSceneIndex, incomingImage, true, true, incomingTheme);
+      const opening = sealPreviewActive || continuingSeal
+        ? gateLeafPose(outgoingAngle, continuingSeal ? themeTransition.linearProgress : 0) : null;
+      material.uniforms.uGateIllumination.value = opening?.illumination ?? 0;
+      if (opening?.illumination > 0) {
+        const [left, right] = GATE_LEAVES[outgoingImage.naturalHeight > outgoingImage.naturalWidth ? 'portrait' : 'wide'];
+        material.uniforms.uGateLeft.value.set(left[0], left[1], left[2], left[3]);
+        material.uniforms.uGateRight.value.set(right[0], right[1], right[2], right[3]);
+        material.uniforms.uGateBase.value.set(left[4], left[5], right[4], right[5]);
+        material.uniforms.uGateHinges.value.set(...gateLeafPerspective(left, opening.left), ...gateLeafPerspective(right, opening.right));
+        canvas.dataset.gateAperture = opening.illumination.toFixed(4);
+      } else delete canvas.dataset.gateAperture;
+      const cleanOutgoing = setActorProfiles(outgoingSceneIndex, outgoingImage, false, outgoingTheme !== 'boot', outgoingTheme);
+      const cleanIncoming = setActorProfiles(incomingSceneIndex, incomingImage, true, true, incomingTheme);
       if (outgoingIsHome && incomingIsHome
         && material.uniforms.uOutgoingMatte.value && material.uniforms.uIncomingMatte.value) {
         // A theme dissolve must not cross two different positions of the seal.
         material.uniforms.uIncomingLayers.value = material.uniforms.uOutgoingLayers.value;
       }
-      syncGateWallpaper(outgoingIsHome ? material.uniforms.uOutgoingLayers.value
-        : incomingIsHome ? material.uniforms.uIncomingLayers.value : 0);
+      if (outgoingIsHome) syncHomeWallpaper(material.uniforms.uOutgoingLayers.value,
+        cleanOutgoing ? projection.height : 0, material.uniforms.uOutgoingEclipseRise.value);
+      else if (incomingIsHome) syncHomeWallpaper(material.uniforms.uIncomingLayers.value,
+        cleanIncoming ? incomingProjection.height : 0, material.uniforms.uIncomingEclipseRise.value);
+      else syncHomeWallpaper(0);
       syncCoreWallpaper(outgoingSceneIndex === 1 ? material.uniforms.uOutgoingLayers.value
         : incomingSceneIndex === 1 ? material.uniforms.uIncomingLayers.value : 0);
       // Authored watercolor plates already contain their final lighting. Match
@@ -1000,8 +1117,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       // The store releases this cover only after the native painting is ready.
       const atmospheric = themeTransitionActive && (outgoingTheme === 'boot' || themeTransition.kind === 'theme');
       material.uniforms.uAtmosphericPassage.value = Number(atmospheric);
-      material.uniforms.uScene.value = outgoingTexture;
-      material.uniforms.uIncomingScene.value = incomingTexture;
+      material.uniforms.uScene.value = cleanOutgoing ?? outgoingTexture;
+      material.uniforms.uIncomingScene.value = cleanIncoming ?? incomingTexture;
       material.uniforms.uGeometry.value = geometryTextures.get(geometryImage);
       material.uniforms.uProjection.value.set(
         projection.left,
@@ -1115,7 +1232,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       disposed = true;
       actorAnimation?.dispose();
       wallpaper?.dispose();
-      if (gateEntry) syncGateWallpaper(0);
+      if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
       unregisterPreparer();
       window.cancelAnimationFrame(frame);
@@ -1135,6 +1252,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         textures?.matte.dispose();
         textures?.sceneMatte.dispose();
         textures?.sky?.dispose();
+        textures?.eclipse?.dispose();
+        textures?.clean?.dispose();
       });
       geometry.dispose();
       material.dispose();

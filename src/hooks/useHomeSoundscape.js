@@ -40,6 +40,9 @@ export function useHomeSoundscape(ref, portrait) {
   const playRipple = useCallback(point => {
     if (intent.current) engineRef.current?.ripple(Math.max(-.6, Math.min(.6, (point.x - .5) * 1.4)));
   }, []);
+  const playCore = useCallback((name, pan, immediate) => {
+    if (intent.current) engineRef.current?.core(name, pan, immediate);
+  }, []);
 
   useEffect(() => () => { intent.current = false; engineRef.current?.dispose(); engineRef.current = null; }, []);
   useEffect(() => {
@@ -143,5 +146,5 @@ export function useHomeSoundscape(ref, portrait) {
     };
   }, [enabled, portrait, ref]);
 
-  return { state, toggle, playRipple };
+  return { state, toggle, playRipple, playCore };
 }

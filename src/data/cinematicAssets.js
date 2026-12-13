@@ -1,6 +1,7 @@
 import { usesPortraitArtwork } from './cinematicViewport.js';
 import { LIVING_PIGMENT_ATLAS } from './livingPigmentArt.js';
 import { APPEARANCE_IDS, getSeason, hasPaintedScene, paintedAsset } from './themeAppearance.js';
+import { getWallpaperLayers } from './wallpaperLayers.js';
 
 export const GATEWAY_FRAME_COUNT = 24;
 // Use compact plates only when they can cover the viewport without upscaling.
@@ -52,21 +53,21 @@ function manifestItem(filename, decode = false, priority = 'auto') {
 function gatewayFrames(theme, options) {
   return Array.from(
     { length: GATEWAY_FRAME_COUNT },
-    () => paintedAsset(theme, 'home', options),
+    () => paintedAsset(theme, 'home-meridian', options),
   );
 }
 
 function compactGatewayFrames(theme, options) {
   return Array.from(
     { length: GATEWAY_FRAME_COUNT },
-    () => paintedAsset(theme, 'home', options),
+    () => paintedAsset(theme, 'home-meridian', options),
   );
 }
 
 function gatewayGeometryFrames(theme, options) {
   return Array.from(
     { length: GATEWAY_FRAME_COUNT },
-    () => paintedAsset(theme, 'geometry/home', options),
+    () => paintedAsset(theme, 'geometry/home-meridian', options),
   );
 }
 
@@ -138,12 +139,14 @@ function getResponsiveSceneAsset(assets, key, compact) {
 export function getCriticalPreloadManifest(theme, { compact = false, portrait = usesPortraitArtwork() } = {}) {
   const assets = getCinematicAssets(theme, { portrait });
   const responsiveGatewayFrames = getResponsiveGatewayFrames(assets, compact);
+  const homeDepth = getWallpaperLayers(`/${responsiveGatewayFrames[0]}`);
   return uniqueManifest([
     manifestItem(LIVING_PIGMENT_ATLAS, true, 'auto'),
     ...GLOBAL_PRELOAD_ASSETS.map((filename) => manifestItem(filename, false, 'high')),
     ...responsiveGatewayFrames.map((filename, index) => (
       manifestItem(filename, false, index < 4 ? 'high' : 'auto')
     )),
+    ...Object.values(homeDepth ?? {}).map(filename => manifestItem(filename, true)),
     manifestItem(assets.seasonalVines, false, 'high'),
     manifestItem(getResponsiveSceneAsset(assets, 'cores', compact), false, 'high'),
     manifestItem(assets.systems, false, 'high'),

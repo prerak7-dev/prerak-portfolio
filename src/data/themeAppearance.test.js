@@ -19,11 +19,11 @@ test('season selection preserves the independent light or dark appearance', () =
 
 test('all appearances have final Home art and alpha-preserving UI assets', () => {
   for (const theme of APPEARANCE_IDS) {
-    for (const asset of ['home', 'avatar', 'satellite-ink-v2', 'geometry/home']) {
+    for (const asset of ['home-meridian', 'avatar', 'satellite-ink-v2', 'geometry/home-meridian']) {
       const filename = paintedAsset(theme, asset);
       assert.ok(existsSync(new URL(filename, publicRoot)), filename);
     }
-    assert.equal(getCinematicSceneAsset(theme, 0), paintedAsset(theme, 'home'));
+    assert.equal(getCinematicSceneAsset(theme, 0), paintedAsset(theme, 'home-meridian'));
   }
 });
 
@@ -40,7 +40,7 @@ test('all eight ink satellites retain their generated source and prompt', () => 
 
 test('every light and dark chapter uses its authored painting and matching geometry field', () => {
   for (const theme of APPEARANCE_IDS) {
-    ['home', 'cores', 'systems', 'chronology', 'field', 'surface'].forEach((scene, index) => {
+    ['home-meridian', 'cores', 'systems', 'chronology', 'field', 'surface'].forEach((scene, index) => {
       const image = getCinematicSceneAsset(theme, index);
       const geometry = getCinematicGeometryAsset(theme, index);
       assert.equal(image, paintedAsset(theme, scene));
@@ -74,7 +74,7 @@ test('night scene publication tracks completed assets without exposing missing g
 
 test('the loader uses the light Home painting and a mist mask without brush artwork', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('cinematic/painted-v1/default/light/home.webp'));
+  assert.ok(html.includes('cinematic/painted-v1/default/light/home-meridian.webp'));
   assert.ok(html.includes('filter: grayscale(1)'));
   assert.ok(html.includes('class="boot-paint-progress"'));
   assert.ok(!/boot-(astrolabe|celestial|orbit|masonry)/.test(html));

@@ -8,7 +8,7 @@ test('only registered compositions opt into layered parallax', () => {
   const base = 'https://example.com/portfolio/cinematic/painted-v1';
   for (const season of ['default', 'fall', 'spring', 'winter']) {
     for (const mode of ['light', 'dark']) {
-      for (const scene of ['home', 'cores', 'systems', 'chronology', 'field', 'surface']) {
+      for (const scene of ['home-meridian', 'cores', 'systems', 'chronology', 'field', 'surface']) {
         const landscape = getWallpaperLayers(`${base}/${season}/${mode}/${scene}.webp?v=1`);
         const portrait = getWallpaperLayers(`${base}/${season}/${mode}/portrait/${scene}.webp`);
         assert.notDeepEqual(landscape, portrait);

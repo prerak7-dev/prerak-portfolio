@@ -1,4 +1,5 @@
 import { HOME_SOUND_ROOT, RIPPLE_TAKES, RIPPLE_TAKE_SECONDS } from '../data/homeSoundscape.js';
+import { CORE_SOUND_ROOT, coreHarmonyCue } from '../data/coreSoundscape.js';
 
 const busFade = .084;
 const acousticFade = .24;
@@ -22,6 +23,7 @@ export function createHomeAudioMix(Context, base) {
   bus.connect(tone).connect(limiter).connect(context.destination);
   const assets = new Map(), tracks = new Map(), transients = new Set();
   let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0, sealLevel = 0;
+  let coreIntent = null, coreFocus = null, coreRelease;
 
   const update = (param, target, timeConstant) => {
     param.cancelScheduledValues(context.currentTime);
@@ -29,8 +31,8 @@ export function createHomeAudioMix(Context, base) {
   };
   const load = kind => {
     if (assets.has(kind)) return assets.get(kind);
-    const revision = revisions[kind] ?? 2;
-    const pending = fetch(`${base}${HOME_SOUND_ROOT}${kind}.wav?v=${revision}`).then(response => {
+    const file = coreHarmonyCue(kind) ? `${CORE_SOUND_ROOT}${kind}.wav` : `${HOME_SOUND_ROOT}${kind}.wav?v=${revisions[kind] ?? 2}`;
+    const pending = fetch(`${base}${file}`).then(response => {
       if (!response.ok) throw new Error(`Audio request failed: ${response.status}`);
       return response.arrayBuffer();
     }).then(bytes => disposed ? null : context.decodeAudioData(bytes)).catch(() => {
@@ -104,6 +106,17 @@ export function createHomeAudioMix(Context, base) {
     });
   };
 
+  const switchCore = cue => {
+    if (coreFocus && coreFocus !== cue?.kind) voice(coreFocus, null);
+    coreFocus = cue?.kind ?? null;
+    if (cue) voice(cue.kind, cue);
+  };
+  const clearCore = () => {
+    clearTimeout(coreRelease);
+    coreIntent = null;
+    switchCore(null);
+  };
+
   return {
     async enable() {
       await context.resume();
@@ -116,6 +129,7 @@ export function createHomeAudioMix(Context, base) {
     },
     disable() {
       enabled = false;
+      clearCore();
       mixBus();
       tracks.forEach(track => voice(track.kind, null));
       focus = null;
@@ -125,6 +139,7 @@ export function createHomeAudioMix(Context, base) {
       visible = value;
       mixBus();
       if (!value) {
+        clearCore();
         tracks.forEach(track => voice(track.kind, null));
         focus = null;
       }
@@ -134,6 +149,21 @@ export function createHomeAudioMix(Context, base) {
       if (focus && focus !== kind) voice(focus, null);
       focus = kind;
       if (kind) voice(kind, cue);
+    },
+    core(name, pan, immediate = false) {
+      if (immediate || !isAudible()) { clearCore(); return; }
+      if (name === (coreIntent?.name ?? null)) return;
+      const intent = { name };
+      coreIntent = intent;
+      clearTimeout(coreRelease);
+      const cue = coreHarmonyCue(name, pan);
+      // Bridge short gaps between bodies and hold the previous voice while the next decodes.
+      coreRelease = setTimeout(() => switchCore(null), cue ? 850 : 105);
+      if (cue) load(cue.kind).then(buffer => {
+        if (!buffer || coreIntent !== intent || !isAudible()) return;
+        clearTimeout(coreRelease);
+        switchCore(cue);
+      });
     },
     seal(profile) {
       sealLevel = profile?.level ?? 0;
@@ -162,6 +192,7 @@ export function createHomeAudioMix(Context, base) {
     },
     dispose() {
       disposed = true;
+      clearTimeout(coreRelease);
       tracks.forEach(stop);
       transients.forEach(source => source.stop());
       assets.clear(); tracks.clear();

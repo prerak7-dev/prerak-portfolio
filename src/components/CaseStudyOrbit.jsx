@@ -187,16 +187,17 @@ export function CaseStudyOrbit({ isActive, theme }) {
       <h2>Portfolio Projects</h2>
       <nav className="case-project-orbits" aria-label="Portfolio projects">
         {satellites.map((project, index) => <button key={project.architectureKey} type="button"
-          ref={node => { options.current[index] = node; }} aria-pressed={target === index} aria-controls="case-engraving"
+          ref={node => { options.current[index] = node; }} aria-label={project.title} aria-pressed={target === index} aria-controls="case-engraving"
+          data-chapter-satellite
           className="case-project-satellite" onClick={event => choose(index, event.detail === 0)}>
-          <span className="case-miniature" aria-hidden="true" data-live-contour-art data-live-contour-follow data-chapter-contour-art>
+          <span className="case-miniature" aria-hidden="true" data-live-contour-art data-live-contour-follow>
             {isActive && APPEARANCE_IDS.map(appearance =>
               <span key={appearance} className="case-miniature-skin" data-live-contour-appearance={appearance}
                 data-current={appearance === theme} data-light={isLightAppearance(appearance)}>
                 <img src={`${base}${caseStudyMoonAsset(appearance)}`} alt="" width="108" height="108" draggable="false" />
               </span>)}
           </span>
-          <span className="case-project-name">{project.title}</span>
+          <span className="case-project-name" data-chapter-flight-label>{project.title}</span>
         </button>)}
       </nav>
     </div>

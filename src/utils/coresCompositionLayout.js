@@ -41,8 +41,16 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
     height: short ? 36 : 68,
   };
   const solarSubjects = getPaintedSubjects(1, portrait).slice(0, anchors.length);
-  const suns = solarSubjects.map(({ region: [x, y, radius] }) => ({
-    x: projection.left + x * projection.width, y: projection.top + y * projection.height, radius: radius * projection.width,
+  const suns = solarSubjects.map(({ region: [x, y, rx, ry], horizon }) => ({
+    x: projection.left + x * projection.width, y: projection.top + y * projection.height,
+    radius: rx * projection.width, ry: ry * projection.height, bottom: projection.top + horizon * projection.height,
+  }));
+  const sunFaces = suns.map(({ x, y, radius, ry, bottom }, index) => ({
+    'face-left': x - radius - anchors[index].left,
+    'face-top': y - ry - anchors[index].top,
+    'face-width': radius * 2,
+    'face-height': ry * 2,
+    'face-cut': clamp(y + ry - bottom, 0, ry * 2),
   }));
   const engravings = suns.map(({ x, y, radius }) => ({
     left: x, top: y - radius * .12,
@@ -92,5 +100,5 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
     stagger(satellites[0], satellites[1]);
     stagger(satellites[4], satellites[3]);
   }
-  return { anchors, engravings, satellites, heading, detail, footer, short, portrait };
+  return { anchors, sunFaces, engravings, satellites, heading, detail, footer, short, portrait };
 }

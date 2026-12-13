@@ -1,17 +1,24 @@
 import { CHRONOLOGY_MOONS } from './chronologyMoonRegistration.js';
 import { caseStudyFaceAsset } from './caseStudyArt.js';
+import { meridianEclipseAsset } from './meridianHome.js';
 
-const SCENES = ['home', 'cores', 'systems', 'chronology', 'field', 'surface'];
+const SCENES = ['home-meridian', 'cores', 'systems', 'chronology', 'field', 'surface'];
 const entry = (key, scene) => {
-  const fullPlate = scene === 'home' || scene === 'systems';
+  const home = scene === 'home-meridian' || scene === 'home';
+  const fullPlate = home || scene === 'systems';
+  const appearance = key.replace('/portrait', '').replace('/light', '-light').replace('/dark', '');
   const paper = `cinematic/wallpaper-v3/${key}/${scene}`;
   return Object.freeze({
     matte: `${paper}-shore-mattes.webp`,
     sceneMatte: `${paper}-scene-mattes.webp`,
     ...(fullPlate ? { backing: `${paper}-rear-plate.webp` } : { delta: `${paper}-paper-delta.webp` }),
-    ...(scene === 'home' ? { sky: `${paper}-clean-sky.webp` } : {}),
+    ...(home ? { sky: `${paper}-clean-sky.webp` } : {}),
+    ...(scene === 'home-meridian' ? {
+      clean: `${paper}-without-eclipse.webp`,
+      eclipse: meridianEclipseAsset(appearance, key.endsWith('/portrait')),
+    } : {}),
     ...(scene === 'surface' ? { water: `${paper}-water-delta.webp` } : {}),
-    ...(scene === 'systems' ? { face: caseStudyFaceAsset(key.replace('/portrait', '').replace('/light', '-light').replace('/dark', '')) } : {}),
+    ...(scene === 'systems' ? { face: caseStudyFaceAsset(appearance) } : {}),
   });
 };
 const LAYERS = new Map(['default', 'fall', 'spring', 'winter'].flatMap(season =>
@@ -27,8 +34,12 @@ export const WALLPAPER_RUNTIME_ASSETS = Object.freeze(
 const wallpaperKey = source => source?.split(/[?#]/, 1)[0].split('/cinematic/painted-v1/')[1];
 
 export function getWallpaperLayers(source) {
-  return LAYERS.get(wallpaperKey(source)) ?? null;
+  const key = wallpaperKey(source);
+  return LAYERS.get(key) ?? null;
 }
+
+// The authoring tools also verify the untouched source plates.
+export const sourceHomeLayers = key => entry(key, 'home');
 
 export function getWallpaperMoon(source) {
   const path = wallpaperKey(source);

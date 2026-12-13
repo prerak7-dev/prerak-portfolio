@@ -1,3 +1,5 @@
+import { MERIDIAN_ECLIPSE } from './meridianHome.js';
+
 const TAU = Math.PI * 2;
 
 function focus(name, centerX, centerY, radiusX, radiusY, band, maxY) {
@@ -8,7 +10,7 @@ function focus(name, centerX, centerY, radiusX, radiusY, band, maxY) {
 // Native artwork coordinates: only the dominant body, never its reflections,
 // foreground terrain, or the smaller companion moons and suns.
 const LANDSCAPE = Object.freeze([
-  focus('Home celestial arc', .9285, -.1517, .3471, .6171, .055, .48),
+  focus('Home eclipse rim', ...MERIDIAN_ECLIPSE.wide, .025, .48),
   focus('Cores central sun', .503, .697, .081, .144, .10, .739),
   focus('Case Studies satellite', 1.06, .31, .395, .65, .04, .87),
   focus('Chronology orbital body', 1.326, -2.775, 2.066, 3.672, .005, .85),
@@ -16,7 +18,7 @@ const LANDSCAPE = Object.freeze([
   focus('Contact horizon body', .68, -1.975, 1.31, 2.327, .01, .355),
 ]);
 const PORTRAIT = Object.freeze([
-  focus('Home celestial arc', 1.28, -.055, .75, .375, .055, .30),
+  focus('Home eclipse rim', ...MERIDIAN_ECLIPSE.portrait, .027, .42),
   focus('Cores central sun', .501, .667, .124, .062, .10, .70),
   focus('Case Studies satellite', 1.26, .57, .62, .315, .04, .87),
   focus('Chronology orbital body', 1.10, .11, 1.28, .645, .035, .79),

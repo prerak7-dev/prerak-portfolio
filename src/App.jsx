@@ -22,11 +22,12 @@ import { useSpatialNarrative } from './hooks/useSpatialNarrative.js';
 import { createAssetPath } from './security/contentSecurity.js';
 import { getGatewayTransition } from './state/gatewayTransitionStore.js';
 import { prepareContourPaintings, startThemeContourTransition } from './state/themeContourTransitionStore.js';
+import { GATE_CORE_COMMIT } from './utils/hingedGateMotion.js';
 import { getCinematicReadiness } from './state/cinematicReadinessStore.js';
 import { getGateSealPose, returnGateSealToRest } from './state/gateSealTurnStore.js';
 import { gateSealDissolveProgress } from './utils/gateSealMotion.js';
 import { spatialStyles } from './styles/spatialStyles.js';
-import { BOOT_CONTOUR_TRANSITION_DURATION_MS } from './utils/cinematicTiming.js';
+import { BOOT_CONTOUR_TRANSITION_DURATION_MS, CHAPTER_RAIL_FLIGHT_MS } from './utils/cinematicTiming.js';
 import { warmChapterTextField } from './utils/textContourRenderer.js';
 import { loadCinematicGeometryField } from './utils/cinematicGeometryField.js';
 import { preloadAssetManifest, preloadImageUrls, preloadImageUrl } from './utils/preloadAssets.js';
@@ -508,10 +509,13 @@ export default function App() {
       const seal = getGateSealPose();
       const previewCanvas = document.querySelector('.cinematic-environment > .cinematic-contour-dissolve');
       const renderedSealPreview = previewCanvas?.dataset.dissolveSource === 'seal';
-      const initialProgress = gateEntry && activeIndex === 0 && index === 1
-        && seal.dissolving && seal.theme === theme && renderedSealPreview ? gateSealDissolveProgress(seal.angle) : 0;
+      const throughGate = gateEntry && activeIndex === 0 && index === 1 && seal.dissolving && seal.theme === theme;
+      const initialProgress = throughGate
+        && renderedSealPreview ? gateSealDissolveProgress(seal.angle) : 0;
       startThemeContourTransition({
         kind: 'chapter',
+        duration: CHAPTER_RAIL_FLIGHT_MS,
+        gateEntry: throughGate,
         targetChapterIndex: index,
         fromTheme: theme,
         toTheme: theme,
@@ -524,7 +528,7 @@ export default function App() {
         isReadyToReveal: () => isLivePaintingReady(resolveAsset(getCinematicSceneAsset(
           theme, targetSceneIndex, 0, { compact: isCompactViewport() },
         )), theme, index),
-        applyProgress: 0,
+        applyProgress: throughGate ? GATE_CORE_COMMIT : 0,
         initialProgress,
         applyTheme: () => goToChapter(index, 'auto'),
         onComplete: finish,

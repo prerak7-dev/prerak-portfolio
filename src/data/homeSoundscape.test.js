@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createGateSealTurn } from '../utils/gateSealMotion.js';
+import { meridianGatePoint } from './meridianHome.js';
 import { HOME_SOUND_NAMES, HOME_SOUND_ROOT, locateHomeSound, RIPPLE_TAKES, RIPPLE_TAKE_SECONDS, sealSoundProfile } from './homeSoundscape.js';
 
 const painting = { left: 0, top: 0, width: 1000, height: 1000 };
@@ -9,11 +10,13 @@ const at = (x, y, portrait = false, parallax) => locateHomeSound({ x, y }, paint
 
 test('Home listens to distinct painted subjects in the wide and portrait scenery', () => {
   for (const [x, y, kind] of [[80, 461, 'cloak'], [60, 190, 'leaves'], [236, 458, 'mountain'],
-    [293, 218, 'thunder'], [900, 117, 'celestial'], [500, 527, 'gate'], [78, 686, 'waterfall']]) {
+    [293, 218, 'thunder'], [78, 686, 'waterfall']]) {
     assert.equal(at(x, y)?.kind, kind);
   }
+  assert.equal(at(...meridianGatePoint(.5, .527).map(value => value * 1000))?.kind, 'gate');
+  assert.equal(at(628, 212)?.kind, 'celestial');
   for (const [x, y, kind] of [[105, 488, 'cloak'], [68, 267, 'leaves'], [267, 480, 'mountain'],
-    [300, 369, 'thunder'], [922, 116, 'celestial'], [510, 593, 'gate'], [237, 610, 'waterfall']]) {
+    [300, 369, 'thunder'], [690, 287, 'celestial'], [510, 593, 'gate'], [237, 610, 'waterfall']]) {
     assert.equal(at(x, y, true)?.kind, kind);
   }
   assert.equal(at(500, 936), null, 'The lake has no unsolicited sound; it responds to a ripple');

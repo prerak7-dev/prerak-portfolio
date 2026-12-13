@@ -30,3 +30,11 @@ test('Returning Home retains the docked identity and starts with the role', () =
   assert.equal(homeTextChoreography(TEXT_ENTRY_MS).motto, 0);
   assert.equal(homeTextChoreography(10000).motto, 1);
 });
+
+test('the eclipse rises through the title and settles during the motto', () => {
+  const titleStart = HOME_IDENTITY_ENTRY_MS + HOME_IDENTITY_HOLD_MS + HOME_IDENTITY_EXIT_MS;
+  assert.equal(homeTextChoreography(titleStart - 400, true).eclipse, 0);
+  assert(homeTextChoreography(titleStart, true).eclipse > 0);
+  assert(homeTextChoreography(titleStart + TEXT_ENTRY_MS, true).eclipse < 1);
+  assert.equal(homeTextChoreography(titleStart + TEXT_ENTRY_MS * 2, true).eclipse, 1);
+});

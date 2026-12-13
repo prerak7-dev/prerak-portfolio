@@ -14,20 +14,20 @@ test('all painted subjects fit the shared shader without dropping existing Home 
   }
 });
 
-test('Home moon reuses the looping, scroll-responsive celestial motion in both compositions', () => {
+test('the Home eclipse keeps the looping celestial motion in both compositions', () => {
   for (const portrait of [false, true]) {
-    const moon = getPaintedSubjects(0, portrait).find(subject => subject.name === 'Home moon');
+    const moon = getPaintedSubjects(0, portrait).find(subject => subject.name === 'Home eclipse');
     const focus = getCelestialTracerFocus(0, portrait);
     assert.equal(moon.mode, PAINTED_SUBJECT_MODES.orbit);
     assert.equal(moon.period, 30);
     assert(moon.amount > 0 && moon.scroll > 0);
     assert.deepEqual(moon.region.slice(0, 2), [focus.centerX, focus.centerY]);
-    assert(moon.region[2] > focus.radiusX && moon.region[3] > focus.radiusY);
+    assert.deepEqual(moon.region.slice(2), [focus.radiusX, focus.radiusY]);
     assert(Object.isFrozen(moon) && Object.isFrozen(moon.region));
-    // A little space around the painted rim allows feathered movement while
-    // the gate, figure, mountains and water remain outside the moon's mask.
-    const pins = portrait ? [[.51, .48], [.13, .46], [.861, .637], [.5, .827]]
-      : [[.62, .30], [.5, .55], [.094, .412], [.757, .601]];
+    // The gate sits in front of the eclipse. The traveller and the lake
+    // remain outside its disc even before the depth masks are applied.
+    const pins = portrait ? [[.13, .46], [.5, .827]]
+      : [[.094, .412], [.635, .865]];
     for (const [x, y] of pins) {
       const [cx, cy, rx, ry] = moon.region;
       assert(y > moon.horizon + .01 || Math.hypot((x - cx) / rx, (y - cy) / ry) >= 1);

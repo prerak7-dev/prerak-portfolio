@@ -6,7 +6,7 @@ import { getCinematicAssets, getCinematicSceneAsset, getCinematicGeometryAsset, 
 import { getSceneCoverProjection, getSceneAspectRatio, PORTRAIT_ARTWORK_QUERY } from './cinematicViewport.js';
 import { getTracerSceneField } from './tracerSceneFields.js';
 
-const scenes = ['home', 'cores', 'systems', 'chronology', 'field', 'surface'];
+const scenes = ['home-meridian', 'cores', 'systems', 'chronology', 'field', 'surface'];
 const publicRoot = new URL('../../public/', import.meta.url);
 
 test('all appearances have distinct portrait paintings and matching portrait geometry', () => {

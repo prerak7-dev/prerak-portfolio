@@ -1,5 +1,6 @@
 import { APPEARANCE_IDS, paintedAsset } from './themeAppearance.js';
 import { createAssetPath } from '../security/contentSecurity.js';
+import { MERIDIAN_ECLIPSE } from './meridianHome.js';
 
 const chapterCelestialByTheme = Object.freeze(Object.fromEntries(
   APPEARANCE_IDS.map(theme => [theme, createAssetPath(import.meta.env.BASE_URL, paintedAsset(theme, 'satellite-ink-v2'))]),
@@ -48,6 +49,7 @@ const CORES_HORIZON_RAIL_POINTS = [
   { x: 0.715, y: 0.803 },
   { x: 0.8, y: 0.788 },
 ];
+const [meridianX, meridianY, meridianRadiusX, meridianRadiusY] = MERIDIAN_ECLIPSE.wide;
 
 // Planetary contours are stored in normalized source-image space. Orbit stages
 // follow circular bodies; path stages follow painted rings with non-circular perspective.
@@ -56,10 +58,10 @@ export const CHAPTER_RAIL_STAGES = Object.freeze([
     id: 'intro',
     selector: '.gateway-sequence-preloads img[data-frame-index="0"]',
     orbit: {
-      center: { x: 0.9285, y: -0.1517 },
-      radius: { x: 0.3471, y: 0.6167 },
-      startAngle: 151,
-      endAngle: 110,
+      center: { x: meridianX, y: meridianY },
+      radius: { x: meridianRadiusX, y: meridianRadiusY },
+      startAngle: -41,
+      endAngle: 24,
     },
     labelDirection: { x: 1, y: 0 },
     labelDistance: 96,

@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { GATE_WALLPAPER_DEPTH } from '../src/utils/wallpaperMotion.js';
+import { GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, wallpaperReveal } from '../src/utils/wallpaperMotion.js';
 import { getWallpaperLayers } from '../src/data/wallpaperLayers.js';
+import { MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, meridianGatePoint } from '../src/data/meridianHome.js';
+import { gateSealLandmark } from '../src/utils/gateSealMotion.js';
 
 const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const { chromium, devices } = require('playwright');
 const sharp = require('sharp');
 const output = 'tmp/wallpaper-motion';
 const landscapesOnly = process.argv.includes('--landscapes-only');
+const liveMotion = process.argv.includes('--live-motion');
 const chapters = process.argv.find(value => value.startsWith('--chapters='))?.slice(11).split(',');
 await mkdir(output, { recursive: true });
 const server = await chromium.launchServer({
@@ -20,14 +23,15 @@ const selector = '.cinematic-environment > .cinematic-contour-dissolve';
 
 async function checkRearPlate(portrait) {
   const layout = portrait ? '/portrait' : '';
-  const source = `/cinematic/painted-v1/default/dark${layout}/home.webp`;
+  const source = `/cinematic/painted-v1/default/dark${layout}/home-meridian.webp`;
   const { backing, matte, sceneMatte } = getWallpaperLayers(source);
   const { data, info } = await sharp(`public/${backing}`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const foreground = await sharp(`public${source}`).ensureAlpha().raw().toBuffer();
   const shore = await sharp(`public/${matte}`).ensureAlpha().raw().toBuffer();
   const scene = await sharp(`public/${sceneMatte}`).ensureAlpha().raw().toBuffer();
   const pixel = (x, y) => (Math.floor(y * info.height) * info.width + Math.floor(x * info.width)) * 4;
-  const seal = pixel(portrait ? .516 : .50, portrait ? .621 : .548);
+  const landmark = gateSealLandmark(portrait);
+  const seal = pixel(landmark.x, landmark.y);
   const edges = portrait ? [[.321, .544], [.722, .549], [.172, .716]] : [[.373, .366], [.620, .365], [.140, .774]];
   for (const [x, y] of edges) {
     const i = pixel(x, y);
@@ -38,7 +42,7 @@ async function checkRearPlate(portrait) {
   assert(data[seal + 3] >= 250, 'The original gate position must be fully restored in the dark rear plate');
   const difference = [0, 1, 2].reduce((sum, c) => sum + Math.abs(data[seal + c] - foreground[seal + c]), 0);
   assert(difference > 80, 'The restored plate must contain scenery, not the original seal or its shadow');
-  assert.equal(data[pixel(.30, .03) + 3], 128, 'Keep unoccluded original night sky outside the restoration');
+  assert.equal(data[pixel(.30, .03) + 3], 128, 'Keep unoccluded night sky outside the restoration');
 }
 
 async function checkPoseContinuity(page, label) {
@@ -87,7 +91,7 @@ try {
     if (label === 'mobile' && process.argv.includes('--desktop-only')) continue;
     if (label === 'desktop' && process.argv.includes('--mobile-only')) continue;
     await checkRearPlate(label === 'mobile');
-    const page = await browser.newPage({ ...options, reducedMotion: 'reduce' });
+    const page = await browser.newPage({ ...options, reducedMotion: liveMotion ? 'no-preference' : 'reduce' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
@@ -117,8 +121,21 @@ try {
           if (window.captureWallpaper) {
             const active = this.toDataURL();
             const [x, y] = window.wallpaperOffset;
+            const gateEntry = document.querySelector('.gate-seal-entry');
+            const gate = gateEntry ? {
+              offset: [x, y], strength: window.wallpaperLayers,
+              transform: getComputedStyle(gateEntry).translate.split(' ').map(Number.parseFloat),
+            } : null;
             const projection = Array.from(gl.getUniform(program, gl.getUniformLocation(program, 'uProjection')));
             const viewport = Array.from(gl.getUniform(program, gl.getUniformLocation(program, 'uViewport')));
+            const readAnchor = (name, prefix) => {
+              const style = getComputedStyle(document.querySelector(`[data-home-scene-anchor="${name}"]`));
+              return ['x', 'y'].map(axis => parseFloat(style.getPropertyValue(`--${prefix}-${axis}`)));
+            };
+            const anchors = gate ? {
+              eclipse: readAnchor('eclipse', 'eclipse-depth'), traveller: readAnchor('traveller', 'traveller-depth'),
+              rise: gl.getUniform(program, gl.getUniformLocation(program, 'uOutgoingEclipseRise')),
+            } : null;
             gl.uniform2f(loc, 0, 0);
             gl.clear(gl.COLOR_BUFFER_BIT);
             draw(...params);
@@ -155,7 +172,7 @@ try {
               draw(...params);
               delete window.captureActorTurn;
             }
-            window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned });
+            window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned, gate, anchors });
             delete window.captureWallpaper;
           }
         };
@@ -168,8 +185,10 @@ try {
     await page.waitForFunction(() => document.querySelector('.chapter-rail')?.dataset.entryPhase === 'complete', null, { timeout: 60000 });
     assert.equal(await page.locator('.home-composition a[download]').count(), 0, 'Home has no separate resume button');
     assert.equal(await page.getByRole('link', { name: 'Resume', exact: true }).first().isVisible(), true, 'The header resume link remains');
-    assert.equal(await page.evaluate(() => window.wallpaperOffset), undefined, 'Reduced motion should not render wallpaper frames');
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    if (!liveMotion) {
+      assert.equal(await page.evaluate(() => window.wallpaperOffset), undefined, 'Reduced motion should not render wallpaper frames');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
     await page.waitForFunction(selector => document.querySelector(selector)?.dataset.actorState === 'looping', selector);
     await page.waitForFunction(() => window.wallpaperLayers > .99 && window.wallpaperTerrain === 1);
     assert.deepEqual(await page.locator('.scenic-discovery').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
@@ -192,6 +211,9 @@ try {
           if (visit) { await appearance.click(); await ready(); }
           const mode = await appearance.getAttribute('aria-checked') === 'true' ? 'light' : 'dark';
           await checkPoseContinuity(page, `${label} ${season} ${mode}`);
+          if (process.argv.includes('--snapshots')) {
+            await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-${mode}.png` });
+          }
         }
       }
       assert.deepEqual(errors, []);
@@ -210,26 +232,37 @@ try {
     const [active, neutral] = await Promise.all([pixels(result.active), pixels(result.neutral)]);
     const affected = { left: 0, right: 0 };
     const { width, height } = await sharp(Buffer.from(result.active.split(',')[1], 'base64')).metadata();
+    let opaque = 0;
     for (let i = 3; i < active.length; i += 4) {
-      if (active[i] < 240 || neutral[i] > 10) continue;
+      if (active[i] < 240 || neutral[i] < 240) continue;
+      opaque++;
+      if (Math.abs(active[i - 3] - neutral[i - 3]) + Math.abs(active[i - 2] - neutral[i - 2]) + Math.abs(active[i - 1] - neutral[i - 1]) < 12) continue;
       affected[(i >> 2) % width < width / 2 ? 'left' : 'right']++;
     }
+    assert(opaque > width * height * .95, 'Home stays on one opaque raster while moving and at rest');
     assert(affected.left > 100 && affected.right > 100, JSON.stringify(affected));
     if (!landscapesOnly && !chapters) {
       const [left, top, spanX, spanY] = result.projection;
       const [viewWidth, viewHeight] = result.viewport;
-      const gateX = Math.round(width * (left + spanX * .50) / viewWidth);
-      const gateY = Math.round(height * (top + spanY * (label === 'mobile' ? .75 : .77)) / viewHeight);
-      const gatePosition = await page.evaluate(() => {
-        const entry = document.querySelector('.gate-seal-entry');
-        const transform = getComputedStyle(entry).translate.split(' ').map(Number.parseFloat);
-        return { transform, offset: window.wallpaperOffset, strength: window.wallpaperLayers };
-      });
+      const portrait = label === 'mobile';
+      const [anchorX, anchorY] = meridianGatePoint(portrait ? .516 : .50, portrait ? .75 : .77, portrait);
+      const gateX = Math.round(width * (left + spanX * anchorX) / viewWidth);
+      const gateY = Math.round(height * (top + spanY * anchorY) / viewHeight);
+      const gatePosition = result.gate;
       assert(gatePosition.transform[0] > 3, 'The gate must visibly travel at its own depth');
       gatePosition.transform.forEach((value, axis) => {
         assert(Math.abs(value - gatePosition.offset[axis] * gatePosition.strength * GATE_WALLPAPER_DEPTH) < .05,
           'Gate hit target and rendered plane must share their offset');
       });
+      const travel = gatePosition.strength * wallpaperReveal(Math.hypot(...gatePosition.offset) * gatePosition.strength);
+      for (const axis of [0, 1]) {
+        const delta = gatePosition.offset[axis] * travel;
+        const rise = axis === 1 ? spanY * MERIDIAN_ECLIPSE_RISE * (1 - result.anchors.rise) : 0;
+        assert(Math.abs(result.anchors.eclipse[axis] - (delta * MERIDIAN_ECLIPSE_DEPTH + rise)) < .01,
+          'The heading must follow the exact painted eclipse position, including its rise');
+        assert(Math.abs(result.anchors.traveller[axis] - delta * HOME_TRAVELLER_DEPTH) < .01,
+          'The motto must move at the traveller cliff depth');
+      }
       const gateDx = Math.round(gatePosition.transform[0] * width / viewWidth);
       const gateDy = Math.round(gatePosition.transform[1] * height / viewHeight);
       for (const y of [gateY - 15, gateY + 15]) {
@@ -261,7 +294,22 @@ try {
     }
     await page.waitForFunction(() => window.wallpaperOffset?.every(value => value === 0));
     const restored = await page.evaluate(() => new Promise(resolve => { window.captureWallpaper = resolve; }));
-    assert.equal(restored.active, restored.neutral, 'At rest the renderer must use the original flat composition');
+    assert.equal(restored.active, restored.neutral, 'At rest the renderer must return to the registered composition');
+    if (label === 'desktop') {
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      const still = await page.evaluate(() => new Promise(resolve => { window.captureWallpaper = resolve; }));
+      const dimensions = await sharp(Buffer.from(still.active.split(',')[1], 'base64')).metadata();
+      assert(dimensions.width === width && dimensions.height === height, 'Losing focus must not lower the render resolution');
+      const rgba = await pixels(still.active);
+      assert(rgba[(Math.floor(height / 2) * width + Math.floor(width / 2)) * 4 + 3] > 250,
+        'Losing focus must not swap the rendered scene for the fallback image');
+    }
+    if (process.argv.includes('--home-only')) {
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(`${label}: Home pixels, scene-anchored typography and theme dissolve passed`);
+      continue;
+    }
     const lightSeasons = process.argv.includes('--light-seasons');
     if (lightSeasons) {
       await page.getByRole('switch', { name: 'Light appearance' }).click();

@@ -1,6 +1,8 @@
+import { MERIDIAN_GATE_SCALE, MERIDIAN_NATIVE_SEAL, meridianGatePoint } from '../data/meridianHome.js';
+
 export const GATE_SEAL_HOLD_MS = 3000;
 export const GATE_SEAL_ANGLE = 180;
-export const GATE_SEAL_DISSOLVE_HANDOFF = .58;
+export const GATE_SEAL_DISSOLVE_HANDOFF = .21;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -12,8 +14,9 @@ export function gateSealDissolveProgress(angle) {
 
 // The complete painted seal, including its cross and rim, turns inside the gate.
 export function gateSealLandmark(portrait = false) {
-  return portrait ? { x: 458 / 887, y: 1103 / 1774, diameter: 29 / 887 }
-    : { x: 837 / 1672, y: 516 / 941, diameter: 31 / 1672 };
+  const { x, y, diameter } = MERIDIAN_NATIVE_SEAL[portrait ? 'portrait' : 'wide'];
+  const [placedX, placedY] = meridianGatePoint(x, y, portrait);
+  return { x: placedX, y: placedY, diameter: diameter * MERIDIAN_GATE_SCALE };
 }
 
 export function gateSealFaceBounds(portrait = false) {

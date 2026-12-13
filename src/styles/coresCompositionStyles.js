@@ -40,6 +40,15 @@ export const coresCompositionStyles = `
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 4px; padding: 0 2px; min-height: 44px; pointer-events: auto;
     background: none; border: 0; text-decoration: none; white-space: nowrap;
+    overflow: visible; cursor: pointer; touch-action: manipulation;
+  }
+  .contour-cores .core-sun-face {
+    position: absolute; left: var(--core-face-left); top: var(--core-face-top);
+    width: var(--core-face-width, 0px); height: var(--core-face-height, 0px);
+    clip-path: inset(0 0 var(--core-face-cut, 0px) 0); pointer-events: none;
+  }
+  .contour-cores .core-sun-face::before {
+    content: ''; position: absolute; inset: 0; clip-path: ellipse(50% 50%); pointer-events: auto;
   }
   .archive-app .archive-viewport .core-sun-name {
     position: relative; isolation: isolate;

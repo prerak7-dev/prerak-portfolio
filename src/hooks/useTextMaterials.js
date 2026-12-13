@@ -158,7 +158,7 @@ export function useTextMaterials(ref) {
         const overrides = { position: 'absolute', inset: '0 auto auto 0', margin: '0', 'box-sizing': 'border-box', width: `${width + .02}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', scale: 'none', translate: 'none', rotate: 'none', transform: `scale(${rect.width / width},${rect.height / height})`, 'transform-origin': '0 0', 'mask-image': 'none' };
         for (const [key, value] of Object.entries(overrides)) clone.style.setProperty(key, value, 'important');
         wrapper.append(clone); layer.append(wrapper);
-        ghosts.set(node, { wrapper, clone });
+        ghosts.set(node, { wrapper, clone, rect });
       }
       document.body.append(layer);
       layer.style.maskImage = renderer.mask({ left: 0, top: 0, width: innerWidth, height: innerHeight }, 'outgoing');
@@ -197,11 +197,14 @@ export function useTextMaterials(ref) {
         .map(node => ({ node, rect: node.getBoundingClientRect(), ...layoutBox(node) }));
       for (const { node, rect, width, height } of measurements) {
         if (!rect.width || !rect.height) continue;
-        savedMasks.set(node, true);
+        const follows = node.hasAttribute('data-home-scene-anchor');
         const sx = rect.width / (width || rect.width);
         const sy = rect.height / (height || rect.height);
         node.closest('.contour-focus')?.setAttribute('data-contour-revealed', 'true');
-        claimTextMask(node, maskOwner, localPhase === 'exiting' ? 'linear-gradient(transparent, transparent)' : renderer.mask(rect, 'incoming', sx, sy));
+        const mask = localPhase === 'exiting' ? 'linear-gradient(transparent, transparent)'
+          : renderer.mask(rect, 'incoming', sx, sy, 'default', follows);
+        savedMasks.set(node, follows ? { mask, width, height } : null);
+        claimTextMask(node, maskOwner, mask);
       }
     }
     const paint = state => {
@@ -216,6 +219,13 @@ export function useTextMaterials(ref) {
       }
       const progress = themeChange ? mistProgress : state.progress;
       renderer.draw(progress, 'default', themeChange ? Math.pow(progress, 1.13) : progress);
+      for (const [node, tracked] of savedMasks) {
+        if (!tracked || !node.isConnected) continue;
+        const rect = node.getBoundingClientRect();
+        renderer.followMask(tracked.mask, rect, tracked.width, tracked.height);
+        const ghost = ghosts.get(node);
+        if (ghost) ghost.wrapper.style.translate = `${rect.left - ghost.rect.left}px ${rect.top - ghost.rect.top}px`;
+      }
       if (liveArtwork.size) {
         const moving = [...liveArtwork].filter(([, artwork]) => artwork.follows)
           .map(([node, artwork]) => ({ ...artwork, rect: node.getBoundingClientRect() }));

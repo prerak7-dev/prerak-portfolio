@@ -43,8 +43,9 @@ export const textMaterialStyles = `
     :is(.intro-actions a, .intro-gate-cta, .lore-parchment p) > .scenic-text,
     .chapter-rail.is-orbit-rail .chapter-rail-list button strong.material-text
   ) {
-    font-family: var(--font-display) !important; font-weight: 600; font-style: normal;
-    font-synthesis: none; text-transform: uppercase; letter-spacing: 0;
+    font-family: var(--scene-display-font, var(--font-display)) !important;
+    font-weight: var(--scene-display-weight, 600); font-style: normal;
+    font-synthesis: none; text-transform: var(--scene-display-case, uppercase); letter-spacing: 0;
     text-shadow: none !important; box-shadow: none !important; filter: none !important;
     text-decoration: none;
   }
@@ -103,6 +104,10 @@ export const textMaterialStyles = `
   .archive-app .archive-viewport .archive-scene { transform: none !important; opacity: 1; transition: none !important; }
   .archive-app .archive-viewport .archive-scene[aria-hidden="true"] { display: none; }
   .archive-app .archive-viewport .archive-scene[aria-hidden="false"] { visibility: visible; }
+  [data-chapter-satellite][data-satellite-in-flight] {
+    transform: translate3d(var(--satellite-flight-x, 0px), var(--satellite-flight-y, 0px), 0);
+  }
+  [data-chapter-flight-label][data-satellite-caption-hidden] { visibility: hidden; }
   .archive-app .archive-viewport:not([data-chapter-copy-ready]) :is(.archive-scene-stack, .lore-parchment) {
     opacity: 0 !important;
   }
