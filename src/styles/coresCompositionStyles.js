@@ -5,6 +5,8 @@ export const coresCompositionStyles = `
     --core-ink: var(--type-ink);
     --core-paper: var(--type-halo);
     --core-mist: color-mix(in srgb, var(--core-paper) 92%, var(--type-ink));
+    --core-heading-font: 'American Text', Georgia, serif;
+    --core-script-font: 'Eutemia', Georgia, serif;
     position: absolute; inset: 0; width: 100%; height: 100%;
     display: block; margin: 0; padding: 0; overflow: visible; pointer-events: none;
   }
@@ -24,16 +26,33 @@ export const coresCompositionStyles = `
     color: var(--core-ink) !important; text-shadow: none !important;
     -webkit-text-fill-color: currentColor !important;
   }
-  .archive-app .archive-viewport .cores-chapter-heading h2 { font-size: 41px; line-height: 1.12; }
+  .archive-app .archive-viewport .cores-chapter-heading .cores-heading-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .archive-app .archive-viewport .cores-chapter-heading h2 {
+    font: 400 48px/1.05 var(--core-heading-font) !important; text-transform: none; letter-spacing: 0; margin: 0;
+  }
   .archive-app .archive-viewport .cores-chapter-heading .cores-chapter-subtitle {
-    font-size: 15px; font-weight: 450; line-height: 1.56; margin: 8px 0 0;
-    text-wrap: pretty;
+    font: 400 30px/1.34 var(--core-script-font) !important;
+    font-synthesis: none; text-transform: none; letter-spacing: 0; margin: var(--core-intro-gap, 10px) 0 0;
+    text-wrap: pretty; overflow-wrap: normal;
   }
-  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-subtitle, .cores-chapter-subtitle em, .core-detail-copy) {
-    font-family: system-ui, sans-serif !important;
+  .archive-app .archive-viewport .contour-cores .cores-chapter-subtitle em {
+    font: inherit !important; color: inherit;
   }
+  .archive-app .archive-viewport .contour-cores .core-detail :is(p, cite, blockquote) { font-family: system-ui, sans-serif !important; }
+  .contour-cores :is(.cores-intro-pages, .cores-intro-compact) { display: none; }
+  .archive-app .archive-viewport .contour-cores:is([data-short="true"], [data-portrait="true"]) .cores-intro-full { display: none; }
+  .contour-cores:is([data-short="true"], [data-portrait="true"]) .cores-intro-compact { display: block; }
+  .contour-cores:is([data-short="true"], [data-portrait="true"]) .cores-intro-pages { display: flex; flex: none; pointer-events: auto; }
+  .contour-cores[data-portrait="true"] .cores-intro-compact .cores-chapter-subtitle { min-block-size: 3lh; }
+  .contour-cores .cores-intro-pages button {
+    width: 44px; height: 44px; padding: 0; color: var(--core-ink); background: transparent;
+    border: 0; display: grid; place-items: center; cursor: pointer; touch-action: manipulation;
+  }
+  .contour-cores .cores-intro-pages button:disabled { opacity: .26; cursor: default; }
+  .contour-cores .cores-intro-pages button:focus-visible { outline: 1px solid var(--core-ink); outline-offset: -4px; }
+  .contour-cores .cores-intro-pages svg { width: 19px; height: 19px; }
   .archive-app .archive-viewport .contour-cores .core-sun-engraving {
-    font-family: var(--font-display) !important;
+    font-family: var(--core-script-font) !important;
   }
   .archive-app .archive-viewport .core-suns { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
   .archive-app .archive-viewport .contour-cores .core-sun {
@@ -52,8 +71,8 @@ export const coresCompositionStyles = `
   }
   .archive-app .archive-viewport .core-sun-name {
     position: relative; isolation: isolate;
-    font-family: var(--font-display) !important; font-size: 30px; font-weight: 600;
-    line-height: 1.15; text-transform: uppercase; letter-spacing: 0;
+    font-family: var(--core-heading-font) !important; font-size: 31px; font-weight: 400;
+    line-height: 1.15; text-transform: none; letter-spacing: 0;
   }
   .archive-app .archive-viewport .core-sun-name > [data-contour-visual]:not(.core-mist-veil) { font: inherit !important; }
   .core-sun-name > .core-mist-veil {
@@ -66,8 +85,8 @@ export const coresCompositionStyles = `
     translate: -50% -50%;
     color: #38261d;
     text-shadow: 0 -1px 0 #110d0b80, 0 1px 0 #fff4dfb8;
-    font: 700 var(--core-size)/1 var(--font-display);
-    text-transform: uppercase; white-space: nowrap;
+    font: 400 var(--core-size)/1 var(--core-script-font);
+    text-transform: none; white-space: nowrap;
   }
   .archive-app .archive-viewport .core-sun::after {
     content: ''; position: absolute; top: calc(100% - 3px); left: calc(50% - 18px);
@@ -75,9 +94,21 @@ export const coresCompositionStyles = `
   }
   .archive-app .archive-viewport .core-sun:is(:hover, :focus-visible, [aria-expanded="true"])::after { visibility: visible; }
   .archive-app .archive-viewport .core-sun:focus-visible { outline: 1px solid var(--type-accent); outline-offset: 4px; }
-  .archive-app .archive-viewport .core-detail { display: flex; flex-direction: column; pointer-events: auto; }
-  .archive-app .archive-viewport .core-detail:empty { pointer-events: none; }
-  .archive-app .archive-viewport .core-detail .core-detail-copy { font-size: 16px; font-weight: 450; line-height: 1.5; margin: 0; }
+  .archive-app .archive-viewport .core-detail { display: grid; gap: 5px; pointer-events: none; }
+  .core-detail > .core-mist-veil { background-size: 100% 97%; }
+  .core-detail-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+  .archive-app .archive-viewport .contour-cores .core-detail-heading h3 {
+    font: 400 23px/1.1 var(--core-heading-font) !important; margin: 0; text-transform: none;
+  }
+  .archive-app .archive-viewport .contour-cores .core-detail-greek {
+    font: 400 22px/1.15 var(--core-script-font) !important; color: var(--core-ink);
+  }
+  .archive-app .archive-viewport .contour-cores .core-detail :is(.core-detail-copy, .core-detail-quote, .core-detail-credit) {
+    color: var(--core-ink); margin: 0; text-transform: none; font-size: 14px; line-height: 1.38;
+    text-shadow: none; -webkit-text-fill-color: currentColor;
+  }
+  .archive-app .archive-viewport .contour-cores .core-detail-quote { font-style: italic; }
+  .archive-app .archive-viewport .contour-cores .core-detail .core-detail-credit { font-size: 11px; }
 
   .core-atlas, .core-atlas .core-satellites {
     position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
@@ -115,9 +146,13 @@ export const coresCompositionStyles = `
     position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
     fill: var(--core-ink); stroke: var(--core-paper); stroke-width: 1.4px;
     paint-order: stroke fill; stroke-linejoin: round;
-    font: 700 var(--core-label-size)/1 var(--font-display); text-transform: uppercase;
+    font: 400 var(--core-label-size)/1 var(--core-heading-font); text-transform: none;
+    opacity: var(--core-caption-opacity, 1);
   }
-  .core-moon-caption-greek { font-size: var(--core-greek-size); }
+  .contour-cores .core-moon-caption :is(text, textPath) { font-family: var(--core-heading-font) !important; }
+  .contour-cores .core-moon-caption :is(.core-moon-caption-greek, .core-moon-caption-greek textPath) {
+    font: 400 var(--core-greek-size)/1 var(--core-script-font) !important;
+  }
   .core-atlas-moon img { width: 100%; height: 100%; display: block; rotate: var(--moon-turn); }
   .core-atlas-moon:not([data-live-contour-active]) [data-current="true"] { visibility: visible; }
   @media (hover: hover) and (pointer: fine) {
@@ -132,23 +167,29 @@ export const coresCompositionStyles = `
 
   .archive-app .archive-viewport .contour-cores footer { width: auto; height: 44px; padding: 0; pointer-events: auto; }
   .archive-app .archive-viewport .contour-cores footer button { padding: 0; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-heading h2 { font-size: 31px; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-subtitle { font-size: 14px; line-height: 1.48; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-heading h2 { font-size: 36px !important; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .cores-chapter-heading .cores-chapter-subtitle { font-size: 28px !important; line-height: 1.26 !important; }
   .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-sun-name { font-size: 22px; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail { text-align: center; }
-  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail-copy { font-size: 15px; line-height: 1.35; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 25px; line-height: 1.1; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 12px; line-height: 1.36; margin-top: 5px; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail-copy { font-size: 13px; line-height: 1.25; }
-  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail { text-align: left; }
+  .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-detail { top: auto; bottom: 76px; text-align: center; }
+  .contour-cores[data-portrait="true"] .core-detail-heading { justify-content: center; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 27px !important; line-height: 1.1; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading .cores-chapter-subtitle { font-size: 24px !important; line-height: 1.2 !important; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"] .core-detail :is(.core-detail-copy, .core-detail-quote) { font-size: 13px; line-height: 1.3; }
+  .archive-app .archive-viewport .contour-cores[data-short="true"][data-portrait="false"] .core-detail {
+    top: auto; bottom: 100px; width: min(340px, 48%); text-align: left;
+  }
+  .contour-cores:is([data-short="true"], [data-portrait="true"]) .core-detail > .core-mist-veil {
+    background-image: radial-gradient(ellipse closest-side, var(--core-paper) 62%, transparent), ${celestialMist('var(--core-mist)').join(',')};
+    background-size: 100% 105%, 100% 95%;
+  }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-sun-name { font-size: 22px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] footer { display: none; }
   @media (max-width: 360px) {
     .archive-app .archive-viewport .contour-cores[data-portrait="true"] .core-sun-name { font-size: 18px; }
   }
   @media (max-width: 700px) and (orientation: landscape) {
-    .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 20px; }
-    .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-subtitle { font-size: 11px; line-height: 1.32; }
+    .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 23px !important; }
+    .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading .cores-chapter-subtitle { font-size: 22px !important; }
   }
   @media (min-width: 1200px) and (min-height: 600px) {
     .archive-app .archive-viewport[data-chapter="cores"] .spatial-lore-guide .lore-parchment {

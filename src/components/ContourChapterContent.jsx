@@ -1,25 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCoresCompositionLayout } from '../hooks/useCoresCompositionLayout.js';
 import { changeTextContent } from '../utils/changeTextContent.js';
 import { caseStudyMoonAsset } from '../data/caseStudyArt.js';
 import { APPEARANCE_IDS } from '../data/themeAppearance.js';
+import { coreReadings } from '../data/coreReadings.js';
 
-const cores = [
-  ['Belief', 'Pistis', 'Trust what is possible before you can prove it.'],
-  ['Courage', 'Andreia', 'Step into the unknown even when fear comes with you.'],
-  ['Wonder', 'Thauma', 'Stay curious about what the familiar still has to reveal.'],
-];
-const satellites = [
-  ['Gratitude', 'Eucharistia', 'Notice what has been given, even on days that ask more than they offer.'],
-  ['Knowledge', 'Gnosis and Sophia', 'Seek what is true, and learn when and how to put it to use.'],
-  ['Kindness', 'Philanthropia', 'Make the way a little easier for the next person who walks it.'],
-  ['Hope', 'Elpis', 'Keep working toward a future you cannot yet see.'],
-  ['Love', 'Agape', 'Care for others without making that care something they have to earn.'],
-];
+const cores = coreReadings.slice(0, 3);
+const satellites = coreReadings.slice(3);
 const CORE_TARGETS = '.core-sun, .core-moon-button';
 const isCoreTarget = node => node instanceof Element && Boolean(node.closest(CORE_TARGETS));
 const isHoverPointer = event => event.pointerType === 'mouse' || event.pointerType === 'pen';
+const abbreviatedIntro = [
+  <>T. A. Barron&apos;s <em>Wisdom of Merlin</em> names eight magical words.</>,
+  <>One holds the greatest weight in the truth of time.</>,
+  <>Of the eight, three hold dearest to me.</>,
+];
 
 function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }) {
   return <div className="core-atlas">
@@ -30,7 +26,7 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
       </defs>
     </svg>
     <ul className="core-satellites" aria-label="The other five foundations">
-      {satellites.map(([name, greek], index) =>
+      {satellites.map(({ name, greek }, index) =>
         <li className="core-satellite" key={name} data-love={name === 'Love'} data-chapter-satellite>
           <button type="button" className="core-moon-button" id={`core-moon-${index}`}
             aria-label={`${name}, ${greek}`} aria-expanded={selected === cores.length + index} aria-controls="core-details"
@@ -45,7 +41,7 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
                     <img src={`${import.meta.env.BASE_URL}${caseStudyMoonAsset(appearance)}`} alt="" width="108" height="108" draggable="false" />
                   </span>)}
               </span>
-              <svg className="core-moon-caption" viewBox="0 0 140 140" data-contour-visual data-chapter-flight-label>
+              <svg className="core-moon-caption" viewBox="0 0 140 140" data-contour-visual data-contour-follow data-chapter-flight-label>
                 <text textAnchor="middle"><textPath href="#core-moon-crown-arc" startOffset="50%">{name}</textPath></text>
                 <text className="core-moon-caption-greek" textAnchor="middle"><textPath href="#core-moon-heel-arc" startOffset="50%">{greek}</textPath></text>
               </svg>
@@ -59,18 +55,25 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
 export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
   const ref = useRef(null);
   const detailRef = useRef(null);
+  const introCopyRef = useRef(null);
+  const desiredIntro = useRef(0);
+  const [introPage, setIntroPage] = useState(0);
   const [selected, setSelected] = useState(null);
   const desired = useRef(null);
   const latest = useRef({ selected, isActive });
   latest.current = { selected, isActive, onSoundFocus };
   useCoresCompositionLayout(ref, isActive);
   useEffect(() => {
-    if (!isActive) { desired.current = null; setSelected(null); }
+    if (!isActive) { desired.current = null; setSelected(null); desiredIntro.current = 0; setIntroPage(0); }
   }, [isActive]);
+  const pageIntro = step => {
+    desiredIntro.current = Math.max(0, Math.min(abbreviatedIntro.length - 1, desiredIntro.current + step));
+    changeTextContent(() => setIntroPage(desiredIntro.current), introCopyRef.current, { key: 'cores-intro' });
+  };
   const select = useCallback((index, target) => {
     if (!latest.current.isActive) return;
     if (latest.current.onSoundFocus) {
-      const label = index === null ? null : (cores[index] ?? satellites[index - cores.length])[0];
+      const label = coreReadings[index]?.name;
       const rect = target?.getBoundingClientRect();
       latest.current.onSoundFocus(label?.toLowerCase() ?? null, rect ? (rect.left + rect.width / 2) / innerWidth - .5 : 0);
     }
@@ -100,16 +103,24 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
       document.removeEventListener('click', outside, true);
     };
   }, [isActive, select]);
-  const moonIndex = selected === null ? -1 : selected - cores.length;
-  const moon = satellites[moonIndex];
+  const reading = coreReadings[selected];
   return <div ref={ref} data-lenis-prevent className={`contour-content contour-cores ${isActive ? 'is-present' : ''}`}>
     <header className="cores-chapter-heading core-ink-wash">
       <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
-      <h2 data-contour-visual>Cores</h2>
-      <p className="cores-chapter-subtitle" data-contour-visual>T.A. Barron in his books under <em>The Merlin Saga</em>, illustrates the essence of eight words that, in his vision and mine, are the foundations of a magical life. Out of the eight, while one holds the greatest weight in the truth of time, three hold dearest to me.</p>
+      <div className="cores-heading-line">
+        <h2 data-contour-visual>Cores</h2>
+        <nav className="cores-intro-pages" aria-label="Cores introduction">
+          <button type="button" aria-label="Previous passage" title="Previous passage" disabled={introPage === 0} onClick={() => pageIntro(-1)}><ChevronLeft aria-hidden="true" /></button>
+          <button type="button" aria-label="Next passage" title="Next passage" disabled={introPage === abbreviatedIntro.length - 1} onClick={() => pageIntro(1)}><ChevronRight aria-hidden="true" /></button>
+        </nav>
+      </div>
+      <p className="cores-chapter-subtitle cores-intro-full" data-contour-visual>In <em>The Wisdom of Merlin</em>, the companion to his Merlin Saga, T. A. Barron explores eight words that, in his vision and mine, are the foundations of a magical life. Out of the eight, while one holds the greatest weight in the truth of time, three hold dearest to me.</p>
+      <div ref={introCopyRef} className="cores-intro-compact" aria-live="polite" aria-atomic="true">
+        <p className="cores-chapter-subtitle" data-contour-visual>{abbreviatedIntro[introPage]}</p>
+      </div>
     </header>
     <div className="core-suns" role="group" aria-label="Three foundations">
-      {cores.map(([title], index) => <button key={title} id={`core-sun-${index}`} className="core-sun" type="button"
+      {cores.map(({ name: title }, index) => <button key={title} id={`core-sun-${index}`} className="core-sun" type="button"
         aria-label={title} aria-expanded={selected === index} aria-controls="core-details"
         aria-describedby={`core-engraving-${index}`}
         onPointerEnter={event => { if (isHoverPointer(event)) select(index, event.currentTarget); }} onPointerLeave={leave}
@@ -117,14 +128,20 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
         <span className="core-sun-face" aria-hidden="true" />
         <span className="core-sun-name"><span className="core-mist-veil" aria-hidden="true" data-contour-visual /><span data-contour-visual>{title}</span></span>
       </button>)}
-      {cores.map(([title, greek], index) => <span key={title} id={`core-engraving-${index}`} className="core-sun-engraving" data-contour-visual>{greek}</span>)}
+      {cores.map(({ name, greek }, index) => <span key={name} id={`core-engraving-${index}`} className="core-sun-engraving" data-contour-visual>{greek}</span>)}
     </div>
     <CoreSatellites theme={theme} isActive={isActive} selected={selected} onSelect={select} onLeave={leave} onBlur={blur} />
     <section ref={detailRef} className="core-detail core-ink-wash" id="core-details" aria-live="polite" aria-atomic="true"
-      aria-labelledby={selected === null ? undefined : moon ? `core-moon-${moonIndex}` : `core-sun-${selected}`}>
-      {selected !== null && <>
+      aria-labelledby={reading ? 'core-detail-title' : undefined}>
+      {reading && <>
         <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
-        <p className="core-detail-copy" data-contour-visual>{moon ? moon[2] : cores[selected][2]}</p>
+        <div className="core-detail-heading">
+          <h3 id="core-detail-title" data-contour-visual>{reading.name}</h3>
+          <span className="core-detail-greek" data-contour-visual>{reading.greek}</span>
+        </div>
+        <p className="core-detail-copy" data-contour-visual>{reading.description}</p>
+        <blockquote cite={reading.source} className="core-detail-quote" data-contour-visual>{`\u201c${reading.quote}\u201d`}</blockquote>
+        <p className="core-detail-credit" data-contour-visual>T. A. Barron, <cite>{reading.book}</cite></p>
       </>}
     </section>
     <footer><button className="contour-link" aria-label="Portfolio Projects" title="Portfolio Projects" onClick={onContinue}><span>Portfolio Projects</span> <ArrowRight aria-hidden="true" /></button></footer>

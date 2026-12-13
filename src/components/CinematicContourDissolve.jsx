@@ -617,6 +617,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const wallpaperRoot = canvas.closest('.archive-viewport');
     const isBootCanvas = className.includes('boot-contour-dissolve');
+    let eclipseStartedAt;
+    let eclipseFirstRiseAt;
     let coreAtlas;
     const syncCoreWallpaper = strength => {
       if (isBootCanvas) return;
@@ -680,7 +682,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (!wallpaperRequests.has(entry)) {
         const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse ?? entry.solarAtlas, entry.gateContour];
         const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
-          .then(([backing, matte, sceneMatte, sky, clean, eclipse, gateContour]) => {
+          .then(async ([backing, matte, sceneMatte, sky, clean, eclipse, gateContour]) => {
             if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
               || ((entry.sky || entry.water) && !sky?.naturalWidth)
               || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))) {
@@ -700,6 +702,24 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
             };
             if (textures.eclipse && (entry.solarAtlas || entry.eclipse?.endsWith('-dark-detail.webp'))) {
               textures.eclipse.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            }
+            if (entry.eclipse && !isBootCanvas) {
+              const uploads = [textures.eclipse, textures.clean, textures.sky, textures.backing,
+                textures.matte, textures.sceneMatte, textures.gateContour].filter(Boolean);
+              try {
+                // Decoding an atlas does not upload its mip chain. Split the
+                // GPU work across frames before exposing the live globe.
+                for (const texture of uploads) {
+                  await new Promise(resolve => window.requestAnimationFrame(resolve));
+                  if (disposed) break;
+                  renderer.initTexture(texture);
+                }
+              } catch (error) {
+                uploads.forEach(texture => texture.dispose());
+                throw error;
+              }
+              if (disposed) { uploads.forEach(texture => texture.dispose()); return null; }
+              textures.readyAt = performance.now();
             }
             wallpaperTextures.set(entry, textures);
             return textures;
@@ -723,10 +743,13 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms[`u${side}Eclipse`].value = textures?.eclipse ?? null;
       if (side === 'Outgoing') material.uniforms.uGateContour.value = textures?.gateContour ?? null;
       if (textures?.eclipse && entry.eclipse) {
-        const landing = side === 'Incoming' && themeTransition.active && themeTransition.kind === 'chapter'
-          && themeTransition.sceneIndex !== 0
-          && (wallpaperRoot?.dataset.chapter !== 'intro' || wallpaperRoot?.dataset.chapterCopyPhase === 'exiting');
-        const rise = landing ? 0 : smootherStep(Number(wallpaperRoot?.dataset.meridianRise ?? 0));
+        const returning = side === 'Incoming' && themeTransition.active && themeTransition.kind === 'chapter'
+          && themeTransition.sceneIndex !== 0;
+        eclipseStartedAt ??= actorTime;
+        const now = performance.now();
+        eclipseFirstRiseAt ??= returning ? now - 500 : now;
+        const rise = returning ? 1 : Math.min(smootherStep(Number(wallpaperRoot?.dataset.meridianRise ?? 0)),
+          smootherStep((now - eclipseFirstRiseAt) / 500));
         material.uniforms[`u${side}EclipseRise`].value = rise;
         material.uniforms[`u${side}EclipseDaylight`].value = Number(isLightAppearance(appearance));
         if (side === 'Outgoing') {
@@ -775,7 +798,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const setActorProfiles = (sceneIndex, image, incoming = false, enabled = true, appearance = themeRef.current) => {
       const side = incoming ? 'Incoming' : 'Outgoing';
-      const clean = setWallpaperLayers(side, image, enabled && (!isBootCanvas || incoming && sceneIndex === 0), appearance);
+      // The loader has its own WebGL context. Use the registered first pose
+      // there and warm the live atlas in the chapter renderer only.
+      const clean = setWallpaperLayers(side, image, enabled && !isBootCanvas, appearance);
       const portrait = image.naturalHeight > image.naturalWidth;
       material.uniforms[`u${side}DiscoveryContext`].value = enabled ? discoveryContext(sceneIndex, appearance, portrait) : -1;
       const key = `${sceneIndex}:${portrait}:${enabled}`;
@@ -887,7 +912,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (actorsReady) actorVisibleAt ??= actorTime;
       else actorVisibleAt = null;
       material.uniforms.uActorTime.value = actorTime;
-      const eclipseTurn = ((actorTime - (actorVisibleAt ?? actorTime)) % MERIDIAN_ECLIPSE_TURN_SECONDS) * Math.PI * 2 / MERIDIAN_ECLIPSE_TURN_SECONDS;
+      const eclipseTurn = ((actorTime - (eclipseStartedAt ?? actorTime)) % MERIDIAN_ECLIPSE_TURN_SECONDS) * Math.PI * 2 / MERIDIAN_ECLIPSE_TURN_SECONDS;
       material.uniforms.uEclipseTurn.value = eclipseTurn;
       const discoveries = className.includes('boot-contour-dissolve') ? [] : scenicDiscoveryField.sample(now);
       material.uniforms.uDiscoveryCount.value = discoveries.length;

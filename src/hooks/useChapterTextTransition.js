@@ -11,7 +11,7 @@ import { claimTextMask, releaseTextMask } from '../utils/textMaskOwnership.js';
 import { beginTracerContourTransition, maskTracerContourTransition, finishTracerContourTransition } from '../utils/tracerContourTransition.js';
 import { homeTextChoreography, TEXT_ENTRY_MS } from '../utils/textChoreography.js';
 import { CHAPTER_RAIL_FLIGHT_MS, shapePassageProgress } from '../utils/cinematicTiming.js';
-import { chapterSatelliteDuration, chapterSatelliteTiming, createChapterSatelliteJourney } from '../utils/chapterSatelliteFlight.js';
+import { chapterSatelliteDuration, chapterSatelliteTiming, coresCaptionEntry, createChapterSatelliteJourney } from '../utils/chapterSatelliteFlight.js';
 import { railJourneyKeyframes } from '../utils/chapterRailLayout.js';
 import { getThemeContourTransition } from '../state/themeContourTransitionStore.js';
 
@@ -54,6 +54,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const homeEntry = copy.index === 0 && !exiting;
     const satellites = [...root.querySelectorAll('.archive-scene[aria-hidden="false"] [data-chapter-satellite]')];
     const captions = satellites.map(node => node.querySelector('[data-chapter-flight-label]'));
+    const coreCaptionFlight = copy.index === 1 && !exiting;
     const offsets = () => satellites.map(node => {
       const transform = getComputedStyle(node).transform;
       const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform);
@@ -61,7 +62,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     });
     const interrupted = exiting && satellites[0]?.hasAttribute('data-satellite-entry');
     const startOffsets = interrupted ? offsets() : [];
-    const startCaption = interrupted ? Number(captions[0]?.dataset.satelliteEntryAmount || 0) : 1;
+    const startCaptions = captions.map(node => interrupted ? Number(node?.dataset.satelliteEntryAmount || 0) : 1);
     const captionDirection = exiting && !interrupted ? 'outgoing' : 'incoming';
     let flights = [];
     const cancelFlights = () => { flights.forEach(animation => animation.cancel()); flights = []; };
@@ -73,8 +74,9 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       captions[index]?.removeAttribute('data-satellite-caption-hidden');
       captions[index]?.removeAttribute('data-satellite-entry-amount');
       captions[index]?.removeAttribute('data-chapter-text-mask');
+      captions[index]?.style.removeProperty('--core-caption-opacity');
     });
-    if (homeEntry) root.dataset.meridianRise = '0';
+    if (homeEntry) root.dataset.meridianRise = copy.initial ? '0' : '1';
     const identity = homeEntry && copy.initial ? root.querySelector('.archive-identity') : null;
     const role = root.querySelector('.intro-role-orbit');
     const stagedNodes = {
@@ -122,20 +124,26 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       }
       if (flights.length) {
         const timing = chapterSatelliteTiming(elapsed, exiting, flightMs);
-        const captionProgress = interrupted ? startCaption * (1 - timing.captions) : timing.captions;
-        const captionVisible = exiting ? timing.captions < 1 && startCaption > 0 : captionProgress > 0;
-        renderer.draw(captionProgress, 'satellite-caption');
-        for (const node of captions) {
+        let sharedCaptionDrawn = false;
+        for (const [i, node] of captions.entries()) {
           if (!node) continue;
+          const channel = coreCaptionFlight || interrupted ? `satellite-caption-${i}` : 'satellite-caption';
+          const captionProgress = coreCaptionFlight ? coresCaptionEntry(elapsed, i, flightMs)
+            : interrupted ? startCaptions[i] * (1 - timing.captions) : timing.captions;
+          const captionVisible = exiting ? timing.captions < 1 && startCaptions[i] > 0 : captionProgress > 0;
           node.toggleAttribute('data-satellite-caption-hidden', !captionVisible);
           if (!exiting) node.dataset.satelliteEntryAmount = captionProgress.toFixed(3);
+          if (copy.index === 1) node.style.setProperty('--core-caption-opacity',
+            (coreCaptionFlight || interrupted ? captionProgress : 1 - timing.captions).toFixed(3));
           if (!captionVisible) continue;
+          if (channel !== 'satellite-caption' || !sharedCaptionDrawn) renderer.draw(captionProgress, channel);
+          sharedCaptionDrawn = true;
           const rect = node.getBoundingClientRect();
           const width = node.offsetWidth || node.clientWidth || rect.width;
           const height = node.offsetHeight || node.clientHeight || rect.height;
           if (!width || !height) continue;
           if (!saved.has(node)) {
-            const mask = renderer.mask(rect, captionDirection, rect.width / width, rect.height / height, 'satellite-caption', true);
+            const mask = renderer.mask(rect, captionDirection, rect.width / width, rect.height / height, channel, true);
             saved.set(node, mask);
             node.dataset.chapterTextMask = 'true';
             claimTextMask(node, maskOwner, mask);
@@ -155,7 +163,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       const timing = homeTextChoreography(elapsed, copy.initial);
       for (const channel of ['identity', 'role', 'motto']) renderer.draw(timing[channel], channel);
       root.dataset.homeIntroStage = timing.stage;
-      root.dataset.meridianRise = timing.eclipse.toFixed(3);
+      if (copy.initial) root.dataset.meridianRise = timing.eclipse.toFixed(3);
       for (const [channel, nodes] of Object.entries(stagedNodes)) {
         nodes.forEach(node => node.toggleAttribute('data-home-awaiting', timing[channel] === 0));
       }
@@ -250,7 +258,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         rendererRef.current ??= createTextContourRenderer();
         configure();
         root.dataset.chapterCopyReady = 'true';
-        const duration = satellites.length ? chapterSatelliteDuration(exiting, flightMs)
+        const duration = satellites.length ? chapterSatelliteDuration(exiting, flightMs, coreCaptionFlight ? captions.length : 0)
           : exiting ? 650 : homeEntry ? homeTextChoreography(0, copy.initial).duration : TEXT_ENTRY_MS;
         const tick = now => {
           elapsed = now - startedAt;

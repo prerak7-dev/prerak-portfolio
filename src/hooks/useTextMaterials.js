@@ -197,7 +197,7 @@ export function useTextMaterials(ref) {
         .map(node => ({ node, rect: node.getBoundingClientRect(), ...layoutBox(node) }));
       for (const { node, rect, width, height } of measurements) {
         if (!rect.width || !rect.height) continue;
-        const follows = node.hasAttribute('data-home-scene-anchor');
+        const follows = node.hasAttribute('data-home-scene-anchor') || node.hasAttribute('data-contour-follow');
         const sx = rect.width / (width || rect.width);
         const sy = rect.height / (height || rect.height);
         node.closest('.contour-focus')?.setAttribute('data-contour-revealed', 'true');

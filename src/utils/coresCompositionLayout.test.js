@@ -84,6 +84,21 @@ test('five atlas anchors fit the layout without competing hit targets', () => {
   }
 });
 
+test('the introduction balances the title and Belief without crossing a nearer sun label', () => {
+  const names = [{ width: 70, height: 36 }, { width: 85, height: 36 }, { width: 85, height: 36 }];
+  const introMetrics = { titleBottom: 50, rowHeight: 50, subtitleHeight: 160, names };
+  const { heading, anchors } = getCoresCompositionLayout(getSceneCoverProjection(1440, 900, 16 / 9), 1440, 900,
+    { contentTop: 130, introMetrics });
+  const beliefTop = anchors[0].top + (anchors[0].height - names[0].height) / 2;
+  assert.equal(heading['intro-gap'], beliefTop - heading.top - heading.height);
+
+  const compact = getCoresCompositionLayout(getSceneCoverProjection(390, 844, .5), 390, 844,
+    { portrait: true, contentTop: 235, introMetrics: { ...introMetrics, subtitleHeight: 115 } });
+  const courageTop = compact.anchors[1].top + (compact.anchors[1].height - names[1].height) / 2;
+  assert(compact.heading['intro-gap'] >= 4);
+  assert(compact.heading.top + compact.heading.height <= courageTop - 8);
+});
+
 test('desktop enlarges each moon separately and keeps its caption inside the viewport', () => {
   const projection = getSceneCoverProjection(1440, 900, 16 / 9);
   const regular = getCoresCompositionLayout(projection, 1440, 900, { contentTop: 105, desktop: false });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterSatelliteDuration, chapterSatelliteTiming, createChapterSatelliteJourney, satelliteFlightDelay } from './chapterSatelliteFlight.js';
+import { chapterSatelliteDuration, chapterSatelliteTiming, coresCaptionEntry, createChapterSatelliteJourney, satelliteFlightDelay } from './chapterSatelliteFlight.js';
 import { CHAPTER_RAIL_FLIGHT_MS } from './cinematicTiming.js';
 
 const docks = [{ x: 60, y: 125, width: 90, height: 90 }, { x: 240, y: 180, width: 110, height: 110 },
@@ -23,6 +23,15 @@ test('chapter satellites use staggered curved paths from outside the viewport', 
   assert.deepEqual(exit(0)[0], { ...docks[0], x: 24, y: 136 });
   assert.deepEqual(exit(.18)[2], docks[2]);
   assert(exit(1).every(item => item.x > 800));
+});
+
+test('the five Cores captions wait for the flight, then fade in one after another', () => {
+  const flight = 3000;
+  for (let i = 0; i < 5; i++) {
+    assert.equal(coresCaptionEntry(flight + 100, i, flight), 0);
+    if (i) assert(coresCaptionEntry(flight + 500, i, flight) < coresCaptionEntry(flight + 500, i - 1, flight));
+    assert.equal(coresCaptionEntry(chapterSatelliteDuration(false, flight, 5), i, flight), 1);
+  }
 });
 
 test('captions dissolve only while the entire group is docked', () => {

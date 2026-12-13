@@ -19,6 +19,10 @@ export function useCoresCompositionLayout(ref, isActive) {
     const atlas = node.querySelector('.core-atlas');
     const satellites = [...atlas.querySelectorAll('.core-satellite')];
     const heading = node.querySelector('.cores-chapter-heading');
+    const headingLine = heading.querySelector('.cores-heading-line');
+    const title = headingLine.querySelector('h2');
+    const subtitles = [...heading.querySelectorAll('.cores-chapter-subtitle')];
+    const sunNames = labels.map(label => label.querySelector('.core-sun-name'));
     const detail = node.querySelector('.core-detail');
     const footer = node.querySelector('footer');
     const viewport = node.closest('.archive-viewport');
@@ -28,6 +32,7 @@ export function useCoresCompositionLayout(ref, isActive) {
     const lore = document.querySelector('.spatial-lore-guide');
     let contentTop;
     let headingHeight;
+    let introMetrics;
     let loreBottom;
     let loreScale;
     const readChrome = () => {
@@ -35,6 +40,20 @@ export function useCoresCompositionLayout(ref, isActive) {
       const bottom = (compact ? rail : header)?.getBoundingClientRect().bottom || 80;
       contentTop = bottom + (innerHeight <= 680 ? 12 : 24);
       headingHeight = heading.offsetHeight;
+      const subtitle = subtitles.find(element => element.offsetHeight);
+      const range = document.createRange();
+      if (subtitle) range.selectNodeContents(subtitle);
+      const subtitleTop = subtitle?.getBoundingClientRect().top ?? 0;
+      const headingLeft = heading.getBoundingClientRect().left;
+      introMetrics = {
+        titleBottom: title.offsetTop + title.offsetHeight,
+        rowHeight: headingLine.offsetHeight,
+        subtitleHeight: subtitle?.offsetHeight ?? 0,
+        lines: Array.from(range.getClientRects(), rect => ({
+          left: rect.left - headingLeft, right: rect.right - headingLeft, bottom: rect.bottom - subtitleTop,
+        })),
+        names: sunNames.map(name => ({ width: name.offsetWidth, height: name.offsetHeight })),
+      };
       const loreBounds = lore?.getBoundingClientRect();
       loreBottom = loreBounds?.bottom || innerHeight;
       loreScale = loreBounds?.height / lore?.offsetHeight || 1;
@@ -47,7 +66,7 @@ export function useCoresCompositionLayout(ref, isActive) {
       const registered = image?.naturalWidth && (image.naturalWidth < image.naturalHeight) === portrait;
       const projection = registered ? readSceneImageProjection(image, fallback, innerWidth) : fallback;
       const layout = getCoresCompositionLayout(projection, innerWidth, innerHeight, {
-        portrait, contentTop, headingHeight, atlasProjection: fallback,
+        portrait, contentTop, headingHeight, introMetrics, atlasProjection: fallback,
         desktop: matchMedia('(min-width: 1024px) and (min-height: 551px) and (pointer: fine)').matches && !portrait,
       });
       node.dataset.short = String(layout.short);

@@ -4,11 +4,20 @@ import { CHAPTER_RAIL_FLIGHT_MS } from './cinematicTiming.js';
 const captionsOut = 265;
 const captionsIn = 465;
 const unit = value => Math.max(0, Math.min(1, value));
+const coresCaptionHold = 110;
+const coresCaptionStagger = 64;
+const coresCaptionFade = 970;
 
 export const satelliteFlightDelay = exiting => exiting ? captionsOut : 0;
 
-export function chapterSatelliteDuration(exiting, flightMs = CHAPTER_RAIL_FLIGHT_MS) {
-  return flightMs + (exiting ? captionsOut : captionsIn);
+export function chapterSatelliteDuration(exiting, flightMs = CHAPTER_RAIL_FLIGHT_MS, coresCount = 0) {
+  return flightMs + (exiting ? captionsOut : coresCount
+    ? coresCaptionHold + coresCaptionStagger * (coresCount - 1) + coresCaptionFade : captionsIn);
+}
+
+export function coresCaptionEntry(elapsed, index, flightMs = CHAPTER_RAIL_FLIGHT_MS) {
+  const t = unit((elapsed - flightMs - coresCaptionHold - index * coresCaptionStagger) / coresCaptionFade);
+  return t * t * (3 - 2 * t);
 }
 
 export function chapterSatelliteTiming(elapsed, exiting, flightMs = CHAPTER_RAIL_FLIGHT_MS) {

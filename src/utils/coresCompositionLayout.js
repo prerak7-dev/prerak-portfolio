@@ -12,10 +12,11 @@ export const CORE_SUN_CROWNS = Object.freeze({
 const ATLAS_MOONS = [[.40, .067, 31], [.52, .177, 36], [.31, .471, 31], [.72, .319, 43], [.66, .105, 76]];
 const PORTRAIT_MOONS = [[.13, .20], [.39, .17], [.24, .80], [.85, .72], [.65, .26]];
 const COMPACT_MOONS = [[.12, .14], [.30, .75], [.47, .29], [.88, .70], [.68, .23]];
-const SHORE_MOONS = [[.12, .14], [.29, .82], [.47, 0], [.52, 1], [.70, .23]];
+const SHORE_MOONS = [[.12, .14], [.29, .82], [.47, 0], [.60, 1], [.76, .23]];
+const WEST_RIDGE_MOONS = [[.08, .05], [.36, .73], [.12, .93], [.92, .54], [.65, .12]];
 
-export function getCoresCompositionLayout(projection, width, height, { portrait, contentTop, headingHeight, atlasProjection = projection, desktop = !portrait && height > 550 }) {
-  const short = height <= (portrait ? 680 : 550);
+export function getCoresCompositionLayout(projection, width, height, { portrait, contentTop, headingHeight, introMetrics, atlasProjection = projection, desktop = !portrait && height > 550 }) {
+  const short = height <= (portrait ? 680 : 610);
   const margin = portrait || short ? 20 : 48;
   const labelWidth = portrait ? Math.min(144, width / 3 - 12) : short ? 136 : 196;
   const labelHeight = short ? 44 : 60;
@@ -28,15 +29,34 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
   }));
   const heading = {
     left: margin, top: contentTop,
-    width: portrait ? width - margin * 2 : short ? width * .50 - margin : Math.min(442, width * .35),
-    height: headingHeight || (short ? (portrait ? 123 : 108) : portrait ? 170 : 160),
+    width: portrait ? width - margin * 2 : short ? width * .51 - margin : Math.min(650, width * .445),
+    height: headingHeight || (short ? (portrait ? 105 : 96) : portrait ? 195 : 220),
   };
+  if (introMetrics?.subtitleHeight) {
+    const { rowHeight, titleBottom, subtitleHeight, names,
+      lines = [{ left: 0, right: heading.width, bottom: subtitleHeight }] } = introMetrics;
+    const nameTop = (anchor, i) => anchor.top + (anchor.height - names[i].height) / 2;
+    const centered = (nameTop(anchors[0], 0) - heading.top + titleBottom - subtitleHeight) / 2;
+    let introTop = centered;
+    anchors.forEach((anchor, i) => {
+      const center = anchor.left + anchor.width / 2 - heading.left;
+      for (const line of lines) {
+        if (line.right <= center - names[i].width / 2 || line.left >= center + names[i].width / 2) continue;
+        introTop = Math.min(introTop, nameTop(anchor, i) - heading.top - line.bottom - 8);
+      }
+    });
+    const gap = Math.max(4, introTop - rowHeight);
+    heading['intro-gap'] = gap;
+    heading.height = rowHeight + gap + subtitleHeight;
+  }
   const detailWidth = short ? Math.min(400, width - margin * 2 - 46)
     : portrait ? Math.min(390, heading.width) : Math.min(310, width * .21);
   const footer = { left: short && !portrait ? 16 : margin, top: height - (portrait || short ? 72 : 100) };
   const detail = {
-    left: short ? margin : portrait ? (width - detailWidth) / 2 : width - margin - detailWidth,
-    top: short ? height - 42 : portrait ? Math.min(footer.top - 77, projection.top + projection.height * .816) : contentTop + 24,
+    left: short ? margin : portrait ? (width - detailWidth) / 2
+      : desktop ? Math.max(margin, anchors[0].left + anchors[0].width - 18) : width - margin - detailWidth,
+    top: short ? height - 42 : portrait ? Math.min(footer.top - 77, projection.top + projection.height * .816)
+      : desktop ? heading.top + heading.height + 14 : Math.max(contentTop + 100, anchors[2].top - 78),
     width: detailWidth,
     height: short ? 36 : 68,
   };
@@ -54,7 +74,7 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
   }));
   const engravings = suns.map(({ x, y, radius }) => ({
     left: x, top: y - radius * .12,
-    size: clamp(radius * .25, short || portrait ? 10 : 13, portrait ? 18 : 26),
+    size: clamp(radius * .37, short || portrait ? 14 : 20, portrait ? 25 : 34),
   }));
 
   const skyTop = heading.top + heading.height + 14;
@@ -78,19 +98,23 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
       x = u * width;
       y = top + hit / 2 + v * Math.max(4, bottom - top - hit);
     } else if (short) {
-      const [u, v] = [[.55, .10], [.72, .27], [.64, .72], [.92, .47], [.82, .14]][index];
+      const [u, v] = [[.54, .10], [.745, .27], [.643, .72], [.965, .47], [.849, .14]][index];
       x = u * width;
       y = contentTop + hit / 2 + 12 + v * (height <= 360 ? 26 : 50);
+    } else if (desktop) {
+      const [u, v] = WEST_RIDGE_MOONS[index];
+      const wingLeft = heading.left + heading.width + 22;
+      const wingRight = width - margin + 4;
+      x = wingLeft + halo / 2 + u * Math.max(10, wingRight - wingLeft - halo);
+      y = contentTop + halo / 2 + v * Math.max(10, skyBottom - contentTop - halo);
     } else if (index < 2) {
       x = Math.max(x, heading.left + heading.width + halo / 2 + (desktop ? 37 : 16));
       if (index === 1) y = Math.max(y, contentTop + 75);
     } else if (index === 2) {
       y = Math.max(y, heading.top + heading.height + halo / 2 + (desktop ? 31 : 14));
-    } else if (desktop && love) {
-      x = Math.min(x, detail.left - halo / 2 - 12);
     }
     return { left: clamp(x, hit / 2 + 8, width - hit / 2 - 8), top: y, size, hit, halo,
-      'label-size': 140 * (desktop ? 13 : 10) / halo, 'greek-size': 140 * (desktop ? 11 : 9) / halo };
+      'label-size': 140 * (desktop ? 16 : 12) / halo, 'greek-size': 140 * (desktop ? 16 : 13) / halo };
   });
   if (desktop) {
     const stagger = (upper, lower) => {
