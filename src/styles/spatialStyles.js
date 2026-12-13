@@ -854,7 +854,7 @@ export const spatialStyles = `
     border: 0;
     border-radius: 50%;
     filter: none;
-    box-shadow: 0 9px 22px rgba(0, 0, 0, .42);
+    box-shadow: none;
   }
 
   .theme-fall .archive-identity .profile-avatar,

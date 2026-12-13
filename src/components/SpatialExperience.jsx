@@ -528,7 +528,6 @@ function ArchiveHeader({ profile, onIntro }) {
         <ProfileAvatar />
         <span>
           <ScenicText as="strong">{profile.name}</ScenicText>
-          <small>Backend / Game Technology</small>
         </span>
       </button>
       <div className="archive-header-actions">

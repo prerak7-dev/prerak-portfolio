@@ -1,7 +1,8 @@
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { SEASONS } from '../src/data/themeAppearance.js';
-import { MERIDIAN_DAY_ECLIPSE_TEXTURE, MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_RIMS, MERIDIAN_ECLIPSE_RISE, MERIDIAN_ECLIPSE_TEXTURE, meridianEclipseAsset, meridianEclipseSkyWeight } from '../src/data/meridianHome.js';
+import { MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_RISE, meridianEclipseAsset, meridianEclipseSkyWeight } from '../src/data/meridianHome.js';
+import { meridianGlobeSurface, meridianDayGlobeTone } from '../src/data/meridianGlobe.js';
 import { paperLinear, paperSrgb, registerWallpaperPlates } from './wallpaper-register-plates.mjs';
 import { rebuildMeridianLayers, removeGateAfterimage } from './meridian-layer-rebuild.mjs';
 import { restoreMountainBehindGate } from './meridian-mountain-repair.mjs';
@@ -15,6 +16,14 @@ const eclipseOnly = args.includes('--eclipse-only');
 const unit = value => Math.max(0, Math.min(1, value));
 const mix = (a, b, weight) => a + (b - a) * weight;
 const DAY_GOLD = [1, .62, .23], DAY_HALO = [.14, .064, .012];
+function sampleAtlas(data, { width, height }, u, v) {
+  const x = u * width - .5, y = Math.max(0, Math.min(height - 1, v * height - .5));
+  const col = Math.floor(x), row = Math.floor(y), nextRow = Math.min(row + 1, height - 1);
+  const west = ((col + width) % width) * 3, east = ((col + 1) % width) * 3;
+  const top = row * width * 3, bottom = nextRow * width * 3;
+  return [0, 1, 2].map(c => mix(mix(paperLinear[data[top + west + c]], paperLinear[data[top + east + c]], x - col),
+    mix(paperLinear[data[bottom + west + c]], paperLinear[data[bottom + east + c]], x - col), y - row));
+}
 function smooth(a, b, value) {
   const t = unit((value - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -82,37 +91,28 @@ async function paintStaticEclipse(paint, sky, backing, scene, width, height, sea
   const facePath = meridianEclipseAsset(day ? `${season}-light` : season, portrait);
   const { data: texture, info } = await sharp(`public/${facePath}`).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const output = Buffer.from(paint);
-  const rim = MERIDIAN_ECLIPSE_RIMS[season];
   const [cx, cy, rx, ry] = MERIDIAN_ECLIPSE[portrait ? 'portrait' : 'wide'];
-  const { radius, phase } = day ? MERIDIAN_DAY_ECLIPSE_TEXTURE : MERIDIAN_ECLIPSE_TEXTURE;
-  const cos = Math.cos(phase) * radius, sin = Math.sin(phase) * radius;
   for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
     const v = (j + .5) / height, p = j * width + i, a = p * 4, s = p * 3;
     const x = ((i + .5) / width - cx) / rx, y = (v - cy - MERIDIAN_ECLIPSE_RISE) / ry;
     const r = Math.hypot(x, y);
-    if (r > 1.16) continue;
+    if (r > (day ? 1.16 : 1.005)) continue;
     const clear = meridianEclipseSkyWeight(scene[a + 2] / 255, day) * (1 - (backing[a + 3] - 128) / 127);
     if (clear <= 0) continue;
     const radial = Math.max(.02, r);
-    const sun = smooth(-.57, .97, (x - .72 * y) / radial);
-    const side = sun ** 4;
     const aa = Math.max(.0005, Math.min(.005, .7 * Math.hypot(x / (rx * width), y / (ry * height)) / radial));
     const body = 1 - smooth(1 - aa, 1 + aa, r);
     const right = day ? smooth(.10, .88, (x - .27 * y) / radial) : 0;
     const gold = day ? right * (.53 * Math.exp(-(((r - .998) / .0056) ** 2))
       + .24 * Math.exp(-(((r - .996) / .017) ** 2))) : 0;
     const halo = day ? right * Math.exp(-(((r - 1.007) / .032) ** 2)) : 0;
-    const scatter = Math.exp(-(((r - .968) / .040) ** 2)) * side;
-    const line = Math.exp(-(((r - .998) / (.0025 + .0045 * side)) ** 2));
-    const corona = Math.exp(-(((r - 1.007) / .034) ** 2)) * side;
-    const z = Math.sqrt(Math.max(0, 1 - r * r));
-    const tex = (Math.min(info.height - 1, Math.floor(unit(.5 - x * sin + y * cos) * info.height)) * info.width
-      + Math.min(info.width - 1, Math.floor(unit(.5 + x * cos + y * sin) * info.width))) * 3;
+    const surface = meridianGlobeSurface(x, y);
+    const pigment = sampleAtlas(texture, info, surface.u, surface.v);
+    const tone = day ? meridianDayGlobeTone(pigment, surface) : 1;
     for (let c = 0; c < 3; c++) {
-      const pigment = paperLinear[texture[tex + c]], ground = paperLinear[sky[s + c]];
-      const night = pigment * (.37 + .39 * sun) * (.71 + .29 * z) + .002 + rim[c] * scatter * .12;
-      const lit = day ? mix(mix(ground, pigment, body), DAY_GOLD[c], gold) + DAY_HALO[c] * halo
-        : mix(ground, night, body) + rim[c] * (line * (.036 + side * .77) + corona * .088);
+      const stone = pigment[c] * tone, ground = day ? paperLinear[sky[s + c]] : paperLinear[backing[a + c]];
+      const lit = day ? mix(mix(ground, stone, body), DAY_GOLD[c], gold) + DAY_HALO[c] * halo
+        : mix(ground, stone, body);
       output[s + c] = paperSrgb(unit(paperLinear[paint[s + c]] + (lit - ground) * clear));
     }
   }

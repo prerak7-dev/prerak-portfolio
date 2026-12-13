@@ -1,8 +1,18 @@
 import { HOME_COMPACT_QUERY, NAV_COMPACT_QUERY, NAV_LANDSCAPE_QUERY } from '../utils/homeCompositionLayout.js';
 import { PORTRAIT_ARTWORK_QUERY } from '../data/cinematicViewport.js';
+import americanTextUrl from '../fonts/AmericanText.ttf?url';
+import eutemiaUrl from '../fonts/Eutemia.ttf?url';
 import { gateSealStyles } from './gateSealStyles.js';
 
 export const homeCompositionStyles = `
+  @font-face {
+    font-family: 'American Text'; src: url('${americanTextUrl}') format('truetype');
+    font-style: normal; font-weight: 400; font-display: swap;
+  }
+  @font-face {
+    font-family: 'Eutemia'; src: url('${eutemiaUrl}') format('truetype');
+    font-style: normal; font-weight: 400; font-display: swap;
+  }
   @font-face {
     font-family: 'Syne'; src: url('${import.meta.env.BASE_URL}fonts/Syne.ttf') format('truetype');
     font-style: normal; font-weight: 400 800; font-display: swap;
@@ -23,8 +33,12 @@ export const homeCompositionStyles = `
     position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%;
     pointer-events: none; contain: strict; visibility: hidden;
   }
-  .archive-viewport .archive-header { z-index: 40; pointer-events: none; }
+  .archive-viewport .archive-header { height: 84px; z-index: 40; pointer-events: none; }
   .archive-header :is(button, a) { pointer-events: auto; }
+  .archive-viewport .archive-identity { max-width: calc(50% - 154px); padding: 0; }
+  .archive-viewport .archive-identity .profile-avatar { flex: none; width: 84px; height: 84px; }
+  .archive-viewport .archive-identity > span { min-width: 0; }
+  .archive-viewport .archive-identity strong { font-size: 39.74px; line-height: 1; white-space: normal; }
   .archive-app .archive-viewport.experience-visible > .chapter-rail { animation: none; transition: none; }
   .archive-app .archive-viewport .chapter-rail[data-entry-phase="waiting"] {
     opacity: 0 !important; visibility: hidden !important; pointer-events: none;
@@ -153,18 +167,20 @@ export const homeCompositionStyles = `
   .archive-app .archive-viewport .chapter-rail.is-orbit-ready.is-collapsed .chapter-rail-list button { pointer-events: none; }
 
   .archive-viewport .home-composition .intro-copy-stage {
+    --home-motto-scale: 1.35;
+    --home-credit-scale: 2.025;
     inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
   }
   .archive-viewport .home-composition .intro-copy-stage > * {
     position: absolute; margin: 0; padding: 0; max-width: none;
   }
   .archive-viewport .home-composition .intro-manifesto {
-    --scene-display-font: 'Manrope', sans-serif; --scene-display-weight: 650; --scene-display-case: none;
+    --scene-display-font: 'Eutemia', 'Manrope', sans-serif; --scene-display-weight: 400; --scene-display-case: none;
     left: var(--home-thought-left, 12%); top: var(--home-thought-top, 41%); bottom: auto;
     display: block; width: max-content; white-space: nowrap;
     translate: var(--traveller-depth-x, 0px) calc(-50% + var(--traveller-depth-y, 0px));
   }
-  .archive-viewport .home-composition .intro-manifesto-line { font-size: 16px; line-height: 1.25; transform: none; }
+  .archive-viewport .home-composition .intro-manifesto-line { font-size: calc(16px * var(--home-motto-scale)); line-height: 1.25; transform: none; }
   .archive-viewport [data-home-awaiting] { visibility: hidden !important; }
   .archive-viewport .home-composition .ecliptic-typography {
     --ecliptic-lead: 20px; --ecliptic-word: 72px; --ecliptic-credit: 14px;
@@ -185,13 +201,13 @@ export const homeCompositionStyles = `
   }
   .archive-viewport .ecliptic-title { display: grid; gap: max(3px, calc(var(--ecliptic-word-drop) - var(--ecliptic-lead))); width: max-content; }
   .archive-viewport .ecliptic-title span { display: block; white-space: nowrap; }
-  .archive-viewport .ecliptic-title .ecliptic-lead { font: 750 var(--ecliptic-lead)/1 'Manrope', sans-serif !important; text-transform: uppercase; }
-  .archive-viewport .ecliptic-title .ecliptic-word { font: 735 var(--ecliptic-word)/.98 'Syne', sans-serif !important; text-transform: none; }
+  .archive-viewport .ecliptic-title .ecliptic-lead { font: 400 var(--ecliptic-lead)/1 'American Text', 'Manrope', sans-serif !important; text-transform: none; }
+  .archive-viewport .ecliptic-title .ecliptic-word { font: 400 var(--ecliptic-word)/.98 'American Text', 'Syne', sans-serif !important; text-transform: none; }
   .archive-viewport .ecliptic-typography .ecliptic-credit {
-    margin-left: min(var(--home-index-credit-inset, 25vw), calc(100% - 112px));
+    margin-left: min(var(--home-index-credit-inset, 25vw), max(0px, calc(100vw - var(--home-index-left, 13vw) - 8.5em - 16px)));
     margin-top: max(5px, calc(var(--ecliptic-credit-drop) - .98 * var(--ecliptic-word)));
     color: var(--ecliptic-secondary); white-space: nowrap;
-    font: 625 var(--ecliptic-credit)/1.25 'Manrope', sans-serif !important; text-transform: none;
+    font: 400 calc(var(--ecliptic-credit) * var(--home-credit-scale))/1.25 'Eutemia', 'Manrope', sans-serif !important; text-transform: none;
   }
   @media (min-width: 1200px) and (min-height: 650px) {
     .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 26px; --ecliptic-word: 100px; --ecliptic-credit: 19px; }
@@ -200,13 +216,10 @@ export const homeCompositionStyles = `
     .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 32px; --ecliptic-word: 124px; --ecliptic-credit: 22px; }
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 15px; --ecliptic-word: 49px; --ecliptic-credit: 12px; }
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 15px; --ecliptic-word: 39px; --ecliptic-credit: 12px; }
   }
   @media (orientation: landscape) and (max-width: 650px) {
     .archive-viewport .home-composition .ecliptic-typography { --ecliptic-lead: 12px; --ecliptic-word: 34px; --ecliptic-credit: 11px; }
-    .archive-viewport .ecliptic-typography .ecliptic-credit {
-      margin-left: max(var(--home-index-credit-inset, 25vw), calc(var(--home-thought-left, 9vw) + var(--home-motto-width, 184px) + 8px - var(--home-index-left, 13vw)));
-    }
   }
   @media ${PORTRAIT_ARTWORK_QUERY} {
     .archive-viewport .home-composition .ecliptic-typography {
@@ -223,6 +236,22 @@ export const homeCompositionStyles = `
       --ecliptic-word-drop: 15px; --ecliptic-credit-drop: 33px;
     }
   }
+  @media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-height: 640px) {
+    .archive-viewport .ecliptic-title { display: flex; align-items: baseline; gap: 8px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .archive-viewport .ecliptic-typography .ecliptic-credit {
+      margin-left: max(var(--home-index-credit-inset, 25vw), calc(var(--home-thought-left, 9vw) + var(--home-motto-width, 184px) + 8px - var(--home-index-left, 13vw)));
+    }
+  }
+  @media (orientation: portrait) and (max-height: 640px) {
+    .archive-viewport .home-composition .ecliptic-typography { --ecliptic-word: 29px; }
+    .archive-viewport .ecliptic-typography .ecliptic-credit {
+      position: absolute;
+      top: max(100%, calc(var(--home-thought-top) - max(var(--home-index-top, 18%), var(--mobile-nav-top, 110px) + 62px) + 30px));
+      margin-top: 0;
+    }
+  }
   @media (forced-colors: active) {
     .archive-viewport .home-composition .ecliptic-typography { --ecliptic-ink: CanvasText; --ecliptic-secondary: CanvasText; }
   }
@@ -234,21 +263,24 @@ export const homeCompositionStyles = `
   .home-beat-controls { display: none; }
 
   @media ${HOME_COMPACT_QUERY} {
-    .archive-viewport { --mobile-header-top: max(10px, env(safe-area-inset-top)); --mobile-nav-top: calc(var(--mobile-header-top) + 60px); --mobile-dock-bottom: calc(18px + env(safe-area-inset-bottom)); }
-    .archive-viewport .archive-header { position: fixed; top: var(--mobile-header-top); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); height: 52px; gap: 12px; }
+    .archive-viewport { --mobile-header-top: max(10px, env(safe-area-inset-top)); --mobile-nav-top: calc(var(--mobile-header-top) + 84px); --mobile-dock-bottom: calc(18px + env(safe-area-inset-bottom)); }
+    .archive-viewport .archive-header { position: fixed; top: var(--mobile-header-top); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); height: 76px; gap: 12px; }
     .archive-viewport .archive-identity { flex: 0 1 auto; gap: 8px; padding: 0; }
-    .archive-viewport .archive-identity .profile-avatar { flex: none; width: 36px; height: 36px; }
-    .archive-viewport .archive-identity strong { font-size: 18px; line-height: 1.1; }
-    .archive-viewport .archive-identity small { display: none; }
+    .archive-viewport .archive-identity .profile-avatar { width: 72px; height: 72px; }
+    .archive-viewport .archive-identity strong { font-size: 36px; }
     .archive-viewport .archive-header-actions { flex: none; padding: 0; gap: 8px; }
     .archive-viewport .archive-header-actions a { min-height: 44px; padding: 0 4px; font-size: 15px; }
   }
   @media (orientation: portrait) and (max-width: 700px) {
     .archive-viewport { --mobile-header-top: calc(max(8px, env(safe-area-inset-top)) + 56px); }
+    .archive-viewport .archive-identity { max-width: none; }
   }
   @media (orientation: landscape) and (max-width: 700px) {
-    .archive-viewport .archive-identity { max-width: calc(50vw - 134px); }
-    .archive-viewport .archive-identity strong { font-size: 16px; white-space: normal; }
+    .archive-viewport { --mobile-nav-top: calc(var(--mobile-header-top) + 60px); }
+    .archive-viewport .archive-header { height: 54px; }
+    .archive-viewport .archive-identity { max-width: calc(50vw - 148px); }
+    .archive-viewport .archive-identity .profile-avatar { width: 48px; height: 48px; }
+    .archive-viewport .archive-identity strong { font-size: 21px; }
     .archive-viewport .archive-header-actions { gap: 4px; }
     .archive-viewport .archive-header-actions a { font-size: 13px; padding-inline: 0; }
   }
@@ -297,7 +329,7 @@ export const homeCompositionStyles = `
     .archive-viewport .chapter-rail.is-orbit-rail .chapter-scroll-arrow.next { right: 0; }
   }
   @media ${HOME_COMPACT_QUERY} {
-    .archive-viewport .home-composition .intro-manifesto-line { transform: none; font-size: 14px; }
+    .archive-viewport .home-composition .intro-manifesto-line { transform: none; font-size: calc(14px * var(--home-motto-scale)); }
     .archive-viewport .home-composition .intro-copy-stage .intro-role { font-size: 24px; line-height: 1.08; }
     .archive-viewport .home-composition .intro-copy-stage .intro-status { font-size: 16px; line-height: 1.3; }
     .archive-viewport .home-composition .intro-actions a { font-size: 18px; }
@@ -359,10 +391,10 @@ export const homeCompositionStyles = `
     .archive-app .archive-viewport .spatial-lore-guide .lore-parchment { top: calc(var(--mobile-nav-top) + 64px); }
   }
   @media (orientation: portrait) and (max-height: 640px) {
-    .archive-viewport .home-composition .intro-manifesto-line { font-size: 12px; }
+    .archive-viewport .home-composition .intro-manifesto-line { font-size: calc(12px * var(--home-motto-scale)); }
   }
   @media ${NAV_LANDSCAPE_QUERY} {
-    .archive-viewport .home-composition .intro-manifesto-line { font-size: 12px; }
+    .archive-viewport .home-composition .intro-manifesto-line { font-size: calc(12px * var(--home-motto-scale)); }
     .archive-viewport .home-composition .intro-gate-entry { left: 20px; right: auto; bottom: calc(var(--mobile-dock-bottom) + 78px); }
     .archive-app .archive-viewport .spatial-lore-guide .lore-parchment {
       top: calc(var(--mobile-header-top) + 72px); left: max(20px, env(safe-area-inset-left)); right: auto;
@@ -379,9 +411,10 @@ export const homeCompositionStyles = `
   }
   @media (max-width: 360px) {
     .archive-viewport .theme-switcher .theme-icon-row button { width: 36px; min-width: 36px; padding: 6px; }
-    .archive-viewport .archive-identity strong { font-size: 15px; }
+    .archive-viewport .archive-header { gap: 6px; }
+    .archive-viewport .archive-identity strong { font-size: 30px; }
     .archive-viewport .archive-header-actions { gap: 4px; }
-    .archive-viewport .archive-header-actions a { font-size: 13px; }
+    .archive-viewport .archive-header-actions a { font-size: 13px; padding-inline: 2px; }
   }
   @media (max-height: 500px) and (orientation: landscape) {
     .archive-viewport .contour-content { display: grid; grid-template-columns: minmax(150px, .85fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr) 44px; gap: 8px 12px; }

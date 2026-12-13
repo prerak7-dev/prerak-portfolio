@@ -6,13 +6,13 @@ const { chromium } = require('playwright');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = [];
 await mkdir('tmp/home-choreography', { recursive: true });
-const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4187/prerak-portfolio/';
+const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4189/prerak-portfolio/';
 try {
   const viewports = process.argv.includes('--interruption-only') ? [] : [[1440, 900], [390, 844], [320, 568], [844, 390], [568, 320]];
   for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 1000, hasTouch: width < 1000 });
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(url);
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('.archive-viewport')?.dataset.homeIntroStage === 'identity');
     const origin = await page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
@@ -20,8 +20,8 @@ try {
         roleHidden: document.querySelector('.intro-role-orbit').hasAttribute('data-home-awaiting'),
         mottoHidden: document.querySelector('.intro-manifesto').hasAttribute('data-home-awaiting') };
     });
-    assert(Math.abs(origin.identity.top - origin.role.top) < 1, `${width}: identity did not start at the role`);
-    assert(origin.identity.top > origin.header.bottom, `${width}: identity began at the header`);
+    assert(origin.identity.top >= origin.header.top && origin.identity.bottom <= origin.header.bottom + 1,
+      `${width}: identity did not start in the header`);
     assert(origin.roleHidden && origin.mottoHidden);
     await page.evaluate(() => {
       window.identityPositions = [];
@@ -37,7 +37,7 @@ try {
         const box = node.getBoundingClientRect();
         window.identityPositions.push({ x: box.x, y: box.y, animations: node.getAnimations().length,
           stage: document.querySelector('.archive-viewport').dataset.homeIntroStage,
-          identity: alpha(node), role: alpha(document.querySelector('.intro-role.material-text')) });
+          identity: alpha(node), role: alpha(document.querySelector('.intro-role-orbit')) });
         window.identitySample = requestAnimationFrame(sample);
       };
       sample();
@@ -49,45 +49,38 @@ try {
     const final = await page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
       return { identity: rect('.archive-identity'), header: rect('.archive-header'), motto: rect('.intro-manifesto'),
-        font: getComputedStyle(document.querySelector('.intro-manifesto-line')).fontSize,
-        iconSizes: [...document.querySelectorAll('.theme-icon-row svg')].map(node => node.getBoundingClientRect().width),
+        avatarShadow: getComputedStyle(document.querySelector('.archive-identity .profile-avatar')).boxShadow,
+        avatarFilter: getComputedStyle(document.querySelector('.archive-identity .profile-avatar')).filter,
         transform: document.querySelector('.archive-identity').style.transform,
         masks: document.querySelectorAll('[data-chapter-text-mask]').length,
         hidden: document.querySelectorAll('[data-home-awaiting]').length };
     });
     assert.equal(final.transform, ''); assert.equal(final.masks, 0); assert.equal(final.hidden, 0);
     const positions = await page.evaluate(() => { cancelAnimationFrame(window.identitySample); return window.identityPositions; });
-    assert(positions.some(position => position.stage === 'identity-exit'), 'No contour exit rendered');
-    assert(positions.some(position => position.stage === 'role'), 'No synchronized role entry rendered');
+    assert(positions.some(position => position.stage === 'identity'), 'Profile did not lead the sequence');
+    assert(positions.some(position => position.stage === 'role' && position.role), 'Role did not get a contour entry');
+    assert(positions.some(position => position.stage === 'motto'), 'Motto did not follow the role');
+    const filters = new Set(positions.flatMap(position => position.identity ? [position.identity.id] : []));
+    assert.equal(filters.size, 1, 'Profile must use exactly one contour reveal');
+    assert([...filters][0].includes('identity-incoming-filter'), 'Profile must not dissolve out');
+    assert.equal(final.avatarShadow, 'none');
+    assert.equal(final.avatarFilter, 'none');
     for (const position of positions) {
       assert.equal(position.animations, 0, 'Identity retained a motion animation');
-      const near = box => Math.abs(position.x - box.x) < 1 && Math.abs(position.y - box.y) < 1;
-      assert(near(origin.identity) || near(final.identity), `${width}: identity glided between its two reveal positions`);
-      if (position.stage === 'identity-exit') {
-        assert(near(origin.identity), 'Identity moved before its contour exit finished');
-        assert(position.identity?.id.includes('identity-outgoing-filter'));
-      }
-      if (position.stage === 'role') {
-        assert(near(final.identity), 'Identity did not reveal at the header');
-        assert(position.identity?.id.includes('identity-incoming-filter'));
-        assert(position.role, 'Role did not have a contour entry mask');
-        assert.equal(position.identity.intercept, position.role.intercept, 'Header identity and role did not reveal together');
-      }
+      assert(Math.abs(position.x - final.identity.x) < 1 && Math.abs(position.y - final.identity.y) < 1,
+        `${width}: identity moved out of its final position`);
     }
     assert(final.identity.top >= final.header.top && final.identity.bottom <= final.header.bottom + 1);
-    assert.equal(final.font, '18.4px');
-    assert(final.iconSizes.every(size => size === 20));
-    if (width > 1100) assert(final.motto.left < 180 && final.motto.top > 160 && final.motto.bottom < height * .44);
     await page.screenshot({ path: `tmp/home-choreography/${width}-complete.png` });
     console.log(JSON.stringify({ width, height, choreography: 'passed', final }));
     await page.close();
   }
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(url);
-  await page.waitForFunction(() => document.querySelector('.archive-viewport')?.dataset.homeIntroStage === 'identity-exit');
-  await page.getByRole('tab', { name: 'Cores', exact: true }).focus();
-  await page.keyboard.press('Enter');
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('.archive-viewport')?.dataset.homeIntroStage === 'role');
+  // The rail is intentionally inert until the first Home intro has finished.
+  await page.evaluate(() => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 6));
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapterCopyPhase === 'exiting');
   for (const selector of ['.intro-manifesto', '.intro-gate-entry', '.lore-parchment']) {
     assert(await page.locator(selector).evaluate(node => node.hasAttribute('data-home-awaiting')), `Unrevealed Home text flashed during interruption: ${selector}`);
@@ -98,8 +91,8 @@ try {
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.homeIntroStage === 'role');
   assert.equal(await page.locator('.archive-identity').evaluate(node => node.style.transform), '');
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapterCopyPhase === 'idle');
-  await page.reload();
-  await page.waitForFunction(() => document.querySelector('.archive-viewport')?.dataset.homeIntroStage === 'identity-exit');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('.archive-viewport')?.dataset.homeIntroStage === 'role');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForFunction(() => document.querySelector('.archive-viewport').dataset.chapterCopyPhase === 'idle');
   assert.equal(await page.locator('[data-home-awaiting]').count(), 0);

@@ -25,7 +25,6 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
   const latest = useRef({ activeIndex, theme });
   latest.current = { activeIndex, theme };
   const rendererRef = useRef(null);
-  const identityHandoffRef = useRef(false);
   const heldCaptionMasks = useRef(null);
   const passageFlightMs = useRef(CHAPTER_RAIL_FLIGHT_MS);
   const tracerOwner = useRef(Symbol('chapter-tracers'));
@@ -46,8 +45,6 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     let elapsed = 0;
     let startedAt;
     let departureAt;
-    let identityOrigin;
-    let identityMaskKey;
     const exiting = copy.phase === 'exiting';
     if (exiting) {
       const passage = getThemeContourTransition();
@@ -78,7 +75,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       captions[index]?.removeAttribute('data-chapter-text-mask');
     });
     if (homeEntry) root.dataset.meridianRise = '0';
-    const identity = root.querySelector('.archive-identity');
+    const identity = homeEntry && copy.initial ? root.querySelector('.archive-identity') : null;
     const role = root.querySelector('.intro-role-orbit');
     const stagedNodes = {
       role: [...root.querySelectorAll('.intro-role-orbit, .intro-actions')],
@@ -103,16 +100,9 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       if (exiting) {
         // Gate before React commits the replacement, not one animation frame later.
         delete root.dataset.chapterCopyReady;
-        if (identityHandoffRef.current && identity) {
-          identity.style.visibility = 'hidden';
-          identity.style.removeProperty('transform');
-        }
         setCopy({ index: latest.current.activeIndex, phase: 'entering', initial: false });
       } else {
         resetSatellites();
-        identityHandoffRef.current = false;
-        identity?.style.removeProperty('visibility');
-        identity?.style.removeProperty('transform');
         revealStagedNodes();
         if (homeEntry) {
           root.dataset.homeIntroStage = 'complete';
@@ -122,29 +112,6 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         root.dataset.chapterCopyReady = 'true';
         setCopy(current => ({ ...current, phase: 'idle', initial: false }));
       }
-    };
-    const measureIdentity = () => {
-      if (!homeEntry || !copy.initial || !identity || !role) return;
-      identity.style.removeProperty('transform');
-      const dock = identity.getBoundingClientRect();
-      const origin = role.getBoundingClientRect();
-      identityOrigin = { x: Math.min(origin.left, innerWidth - dock.width - 12) - dock.left, y: origin.top - dock.top };
-      identityHandoffRef.current = true;
-      identityMaskKey = null;
-    };
-    const maskIdentity = timing => {
-      if (!identityOrigin) return;
-      const key = `${timing.identityAtHeader}:${timing.identityDirection}`;
-      if (key === identityMaskKey && saved.has(identity)) return;
-      // Change position only behind the fully dissolved incoming face.
-      identity.style.transform = timing.identityAtHeader ? '' : `translate3d(${identityOrigin.x}px, ${identityOrigin.y}px, 0)`;
-      const rect = identity.getBoundingClientRect();
-      identity.dataset.chapterTextMask = 'true';
-      rendererRef.current.releaseMask(saved.get(identity));
-      const mask = rendererRef.current.mask(rect, timing.identityDirection, 1, 1, 'identity');
-      saved.set(identity, mask);
-      claimTextMask(identity, maskOwner, mask);
-      identityMaskKey = key;
     };
     const draw = () => {
       const renderer = rendererRef.current;
@@ -192,16 +159,15 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       for (const [channel, nodes] of Object.entries(stagedNodes)) {
         nodes.forEach(node => node.toggleAttribute('data-home-awaiting', timing[channel] === 0));
       }
-      maskIdentity(timing);
     };
     const maskTargets = () => {
       const renderer = rendererRef.current;
-      const targets = findTextTargets(root).filter(node => !(identityHandoffRef.current && node.closest('.archive-identity')));
+      const targets = findTextTargets(root).filter(node => !identity?.contains(node));
       targets.push(...root.querySelectorAll('.contour-cores [data-contour-visual]'));
       if (role) targets.push(role);
-      if (!identityOrigin && identityHandoffRef.current && identity) targets.push(identity);
+      if (identity) targets.push(identity);
       for (const node of targets) {
-        if ((!copy.initial && node !== identity && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;
+        if ((!copy.initial && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;
         if (node.hasAttribute('data-chapter-flight-label')) continue;
         if (node.closest('.archive-scene[aria-hidden="true"]')) continue;
         const rect = node.getBoundingClientRect();
@@ -209,7 +175,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         node.dataset.chapterTextMask = 'true';
         const sx = rect.width / (node.offsetWidth || rect.width);
         const sy = rect.height / (node.offsetHeight || rect.height);
-        const channel = !homeEntry || node === identity ? 'default'
+        const channel = node === identity ? 'identity' : !homeEntry ? 'default'
           : node.closest('.intro-role-orbit, .intro-actions') ? 'role'
             : node.closest('.intro-manifesto, .intro-gate-entry, .lore-parchment') ? 'motto' : 'default';
         const mask = renderer.mask(rect, exiting ? 'outgoing' : 'incoming', sx, sy, channel, node.hasAttribute('data-home-scene-anchor'));
@@ -246,12 +212,10 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           return animation;
         });
       }
-      measureIdentity();
       draw();
       maskTargets();
       heldCaptionMasks.current?.();
       heldCaptionMasks.current = null;
-      if (identityHandoffRef.current) identity?.style.removeProperty('visibility');
       maskTracerContourTransition(root, tracerOwner.current, rendererRef.current);
     };
     let resizeRequest = 0;
@@ -329,9 +293,6 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       cancelFlights();
       restoreMasks();
       if (exiting || reduced.matches || latest.current.activeIndex === copy.index) resetSatellites();
-      if (identityOrigin && (!identityHandoffRef.current || reduced.matches)) {
-        identity.style.removeProperty('transform');
-      }
       if (copy.phase === 'exiting' || reduced.matches) {
         revealStagedNodes();
       }
@@ -342,11 +303,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
   useLayoutEffect(() => {
     const root = ref.current;
     return () => {
-      const identity = root?.querySelector('.archive-identity');
-      identity?.style.removeProperty('transform');
       heldCaptionMasks.current?.();
       heldCaptionMasks.current = null;
-      identity?.style.removeProperty('visibility');
       finishTracerContourTransition(root, tracerOwner.current);
       rendererRef.current?.dispose(); rendererRef.current = null;
     };

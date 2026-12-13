@@ -13,6 +13,7 @@ const sharp = require('sharp');
 const output = 'tmp/wallpaper-motion';
 const landscapesOnly = process.argv.includes('--landscapes-only');
 const liveMotion = process.argv.includes('--live-motion');
+const checkGlobe = process.argv.includes('--globe');
 const chapters = process.argv.find(value => value.startsWith('--chapters='))?.slice(11).split(',');
 await mkdir(output, { recursive: true });
 const server = await chromium.launchServer({
@@ -65,6 +66,29 @@ async function checkPoseContinuity(page, label) {
   const highShare = high / (base.length / 4);
   console.log(`${label}: 0.85px pose changes mean RGB by ${average.toFixed(2)} / 255; ${(highShare * 100).toFixed(2)}% high-change pixels`);
   assert(average < 2 && highShare < .006, 'Subpixel parallax must not repaint a visible portion of the original composition');
+}
+
+async function checkAxialRotation(page, label) {
+  const { neutral, axial, projection, viewport, moon, rise } = await page.evaluate(() => new Promise(resolve => {
+    window.captureWallpaper = resolve;
+    window.captureAxialTurn = true;
+  }));
+  const read = data => sharp(Buffer.from(data.split(',')[1], 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [{ data: a, info: { width, height } }, { data: b }] = await Promise.all([read(neutral), read(axial)]);
+  const [left, top, paintingWidth, paintingHeight] = projection;
+  const [cx, cy, rx, ry] = moon;
+  let surface = 0, sky = 0, surfacePixels = 0, skyPixels = 0;
+  for (let j = 0; j < height; j += 2) for (let i = 0; i < width; i += 2) {
+    const x = ((i / width * viewport[0] - left) / paintingWidth - cx) / rx;
+    const y = ((j / height * viewport[1] - top) / paintingHeight - cy - MERIDIAN_ECLIPSE_RISE * (1 - rise)) / ry;
+    const radius = Math.hypot(x, y), p = (j * width + i) * 4;
+    const delta = (Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2])) / 3;
+    if (radius < .73 && y < .4 && a[p + 3] > 250) { surface += delta; surfacePixels++; }
+    if (radius > 1.025 && radius < 1.12 && y < .35) { sky += delta; skyPixels++; }
+  }
+  assert(surfacePixels > 500 && skyPixels > 100, `${label}: both the surface and atmosphere must be visible`);
+  assert(surface / surfacePixels > 1.4 && sky / skyPixels < .18, `${label}: material must turn independently of the fixed atmosphere`);
+  console.log(`${label}: axial turn changed surface ${ (surface / surfacePixels).toFixed(2) } / 255; atmosphere ${ (sky / skyPixels).toFixed(2) } / 255`);
 }
 
 try {
@@ -156,6 +180,17 @@ try {
               base = plate.toDataURL();
               delete window.captureWallpaperProbe;
             }
+            let axial;
+            if (window.captureAxialTurn) {
+              const angle = gl.getUniformLocation(program, 'uEclipseTurn');
+              const turn = gl.getUniform(program, angle);
+              gl.uniform1f(angle, turn + .68);
+              gl.clear(gl.COLOR_BUFFER_BIT);
+              draw(...params);
+              axial = this.toDataURL();
+              gl.uniform1f(angle, turn);
+              delete window.captureAxialTurn;
+            }
             gl.uniform2f(loc, x, y);
             gl.clear(gl.COLOR_BUFFER_BIT);
             draw(...params);
@@ -172,7 +207,8 @@ try {
               draw(...params);
               delete window.captureActorTurn;
             }
-            window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned, gate, anchors });
+            window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned, gate, anchors, axial,
+              moon: window.wallpaperMoon, rise: anchors?.rise });
             delete window.captureWallpaper;
           }
         };
@@ -211,6 +247,7 @@ try {
           if (visit) { await appearance.click(); await ready(); }
           const mode = await appearance.getAttribute('aria-checked') === 'true' ? 'light' : 'dark';
           await checkPoseContinuity(page, `${label} ${season} ${mode}`);
+          if (checkGlobe) await checkAxialRotation(page, `${label} ${season} ${mode}`);
           if (process.argv.includes('--snapshots')) {
             await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-${mode}.png` });
           }
@@ -220,6 +257,8 @@ try {
       await page.close();
       continue;
     }
+
+    if (checkGlobe) await checkAxialRotation(page, label);
 
     if (label === 'desktop') await page.mouse.move(1140, 620);
     else await page.evaluate(() => {

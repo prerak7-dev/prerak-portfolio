@@ -6,6 +6,8 @@ const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4189/prerak-portfolio/';
+const titleFont = 'American Text';
+const mottoFont = 'Eutemia';
 const out = 'tmp/meridian-gate';
 const errors = [];
 await mkdir(out, { recursive: true });
@@ -44,14 +46,14 @@ async function open(theme, viewport, phone = false, checkRise = false) {
   assert.equal(await page.locator('[data-home-forge], [data-home-tideline]').count(), 0);
   const title = await page.locator('.ecliptic-typography').boundingBox();
   assert(title.x >= 0 && title.y >= 60 && title.x + title.width <= viewport.width);
-  const style = await page.locator('.ecliptic-word').evaluate(async node => {
+  const style = await page.locator('.ecliptic-word').evaluate(async (node, expected) => {
     await document.fonts.ready;
     const motto = document.querySelector('.intro-manifesto .scenic-text');
     return { family: getComputedStyle(node).fontFamily, fits: node.scrollWidth <= node.clientWidth,
       mottoFont: getComputedStyle(motto).fontFamily,
-      loaded: Array.from(document.fonts).some(face => face.family === 'Syne' && face.status === 'loaded') };
-  });
-  assert(style.family.includes('Syne') && style.mottoFont.includes('Manrope') && style.loaded && style.fits, JSON.stringify(style));
+      loaded: Array.from(document.fonts).some(face => face.family === expected && face.status === 'loaded') };
+  }, titleFont);
+  assert(style.family.includes(titleFont) && style.mottoFont.includes(mottoFont) && style.loaded && style.fits, JSON.stringify(style));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.locator('.gate-seal-entry[data-seal-placed="true"] .gate-seal-control').waitFor();
   return page;

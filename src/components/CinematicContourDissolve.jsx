@@ -34,7 +34,7 @@ import { bindWallpaperMotion, GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, WALLPA
 import { setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js';
 import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
-import { getSeason, isLightAppearance } from '../data/themeAppearance.js';
+import { isLightAppearance } from '../data/themeAppearance.js';
 import { caseStudyLens } from '../state/caseStudyLens.js';
 import { WALLPAPER_LAYERS_GLSL } from '../utils/wallpaperLayerShader.js';
 import { preloadImageUrl } from '../utils/preloadAssets.js';
@@ -42,7 +42,7 @@ import { createTracerAnimation } from '../utils/tracerAnimation.js';
 import { createPaintedMotionClock, paintedMotionSample } from '../utils/paintedMotionClock.js';
 import { GATE_LEAVES, gateLeafPerspective, gateLeafPose, gatePassageProgress } from '../utils/hingedGateMotion.js';
 import { HINGED_GATE_GLSL } from '../utils/hingedGateShader.js';
-import { MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RIMS, MERIDIAN_ECLIPSE_RISE, MERIDIAN_ECLIPSE_TURN_SECONDS } from '../data/meridianHome.js';
+import { MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, MERIDIAN_ECLIPSE_TURN_SECONDS } from '../data/meridianHome.js';
 
 const MAX_PIXEL_RATIO = 2;
 const MAX_RENDER_PIXELS = 2560 * 1440;
@@ -129,7 +129,7 @@ const FRAGMENT_SHADER = `
   uniform sampler2D uOutgoingSceneMatte, uIncomingSceneMatte;
   uniform sampler2D uOutgoingSky, uIncomingSky;
   uniform sampler2D uOutgoingEclipse, uIncomingEclipse;
-  uniform vec4 uOutgoingEclipseLight, uIncomingEclipseLight;
+  uniform float uOutgoingEclipseDaylight, uIncomingEclipseDaylight;
   uniform float uOutgoingEclipseRise, uIncomingEclipseRise, uEclipseTurn;
   uniform float uOutgoingLayers, uIncomingLayers;
   uniform float uOutgoingTerrain, uIncomingTerrain;
@@ -239,7 +239,7 @@ const FRAGMENT_SHADER = `
     vec2 outgoingPoint = vec2(sampleUv.x, 1.0 - sampleUv.y);
     vec4 sceneColor = composeWallpaperLayers(uScene, uOutgoingBacking, uOutgoingMatte, uOutgoingSceneMatte, uOutgoingSky, uOutgoingEclipse,
       outgoingPoint, uProjection.zw, uOutgoingSeal, uSealAngles.x, 0., uOutgoingLayers, uOutgoingTerrain, uOutgoingPaperDelta, uOutgoingWallpaperMoon,
-      uOutgoingEclipseLight, uOutgoingEclipseRise, uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
+      uOutgoingEclipseDaylight, uOutgoingEclipseRise, uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
     if (uActorIdle > .5) {
       float coverage = smoothstep(0., .02, outgoingActorCoverage);
       if (coverage < .00001) discard;
@@ -250,7 +250,7 @@ const FRAGMENT_SHADER = `
     vec2 incomingPoint = vec2(incomingSampleUv.x, 1.0 - incomingSampleUv.y);
     vec4 incomingColor = composeWallpaperLayers(uIncomingScene, uIncomingBacking, uIncomingMatte, uIncomingSceneMatte, uIncomingSky, uIncomingEclipse,
       incomingPoint, uIncomingProjection.zw, uIncomingSeal, uSealAngles.y, 1., uIncomingLayers, uIncomingTerrain, uIncomingPaperDelta, uIncomingWallpaperMoon,
-      uIncomingEclipseLight, uIncomingEclipseRise, uIncomingCaseOrigin, uIncomingCaseDestination, uIncomingCaseLight, uIncomingCaseFocus, incomingActorCoverage);
+      uIncomingEclipseDaylight, uIncomingEclipseRise, uIncomingCaseOrigin, uIncomingCaseDestination, uIncomingCaseLight, uIncomingCaseFocus, incomingActorCoverage);
     vec4 aperture = vec4(sceneColor.rgb, 0.);
     float stonework = 0.;
     if (uGateIllumination > .00001) {
@@ -308,12 +308,13 @@ const FRAGMENT_SHADER = `
 
 
 
-function createTexture(image, colorTexture = false) {
+function createTexture(image, colorTexture = false, wrapLongitude = false) {
   const texture = new THREE.Texture(image);
   texture.colorSpace = colorTexture ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.minFilter = THREE.LinearFilter;
+  texture.minFilter = wrapLongitude ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = false;
+  texture.generateMipmaps = wrapLongitude;
+  if (wrapLongitude) texture.wrapS = THREE.RepeatWrapping;
   texture.needsUpdate = true;
   return texture;
 }
@@ -418,7 +419,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uOutgoingSceneMatte: { value: null }, uIncomingSceneMatte: { value: null },
         uOutgoingSky: { value: null }, uIncomingSky: { value: null },
         uOutgoingEclipse: { value: null }, uIncomingEclipse: { value: null },
-        uOutgoingEclipseLight: { value: new THREE.Vector4() }, uIncomingEclipseLight: { value: new THREE.Vector4() },
+        uOutgoingEclipseDaylight: { value: 0 }, uIncomingEclipseDaylight: { value: 0 },
         uOutgoingEclipseRise: { value: 0 }, uIncomingEclipseRise: { value: 0 }, uEclipseTurn: { value: 0 },
         uOutgoingTerrain: { value: 0 }, uIncomingTerrain: { value: 0 },
         uOutgoingPaperDelta: { value: 0 }, uIncomingPaperDelta: { value: 0 },
@@ -687,7 +688,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
               sceneMatte: createTexture(sceneMatte), readyAt: performance.now(),
               sky: sky ? createTexture(sky, !entry.water) : null,
               clean: clean ? createTexture(clean, true) : null,
-              eclipse: eclipse ? createTexture(eclipse, true) : null,
+              eclipse: eclipse ? createTexture(eclipse, true, true) : null,
               terrain: entry.water ? 2 : Number(Boolean(entry.sky)),
               face: Boolean(entry.face && sky?.naturalWidth),
             };
@@ -717,7 +718,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           && (wallpaperRoot?.dataset.chapter !== 'intro' || wallpaperRoot?.dataset.chapterCopyPhase === 'exiting');
         const rise = landing ? 0 : smootherStep(Number(wallpaperRoot?.dataset.meridianRise ?? 0));
         material.uniforms[`u${side}EclipseRise`].value = rise;
-        material.uniforms[`u${side}EclipseLight`].value.set(...MERIDIAN_ECLIPSE_RIMS[getSeason(appearance)], Number(isLightAppearance(appearance)));
+        material.uniforms[`u${side}EclipseDaylight`].value = Number(isLightAppearance(appearance));
         if (side === 'Outgoing') {
           canvas.dataset.eclipseRise = rise.toFixed(4);
           canvas.dataset.eclipseTurn = material.uniforms.uEclipseTurn.value.toFixed(4);
