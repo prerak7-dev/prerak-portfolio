@@ -42,6 +42,7 @@ import { createTracerAnimation } from '../utils/tracerAnimation.js';
 import { createPaintedMotionClock, paintedMotionSample } from '../utils/paintedMotionClock.js';
 import { GATE_LEAVES, gateLeafPerspective, gateLeafPose, gatePassageProgress } from '../utils/hingedGateMotion.js';
 import { HINGED_GATE_GLSL } from '../utils/hingedGateShader.js';
+import { MERIDIAN_GATE_CONTOURS } from '../data/meridianGateContours.js';
 import { MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, MERIDIAN_ECLIPSE_TURN_SECONDS } from '../data/meridianHome.js';
 
 const MAX_PIXEL_RATIO = 2;
@@ -123,6 +124,8 @@ const FRAGMENT_SHADER = `
   uniform vec4 uIncomingSeal;
   uniform vec2 uSealAngles;
   uniform vec4 uGateLeft, uGateRight, uGateBase, uGateHinges;
+  uniform sampler2D uGateContour;
+  uniform vec4 uGateContourBounds;
   uniform float uGateIllumination;
   uniform vec2 uWallpaperOffset;
   uniform sampler2D uOutgoingBacking, uOutgoingMatte, uIncomingBacking, uIncomingMatte;
@@ -198,8 +201,8 @@ const FRAGMENT_SHADER = `
       -sine * offset.x + cosine * offset.y) * bounds.zw;
   }
 
-  vec4 paintedScene(sampler2D painting, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float actorCoverage) {
-    vec4 original = animatePainting(painting, local, incoming, registeredSky, settledOrbit, subjectCoverage, actorCoverage);
+  vec4 paintedScene(sampler2D painting, sampler2D solarAtlas, vec2 local, vec4 bounds, float angle, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float actorCoverage) {
+    vec4 original = animatePainting(painting, solarAtlas, local, incoming, registeredSky, settledOrbit, subjectCoverage, actorCoverage);
     if (bounds.z <= 0.0) return original;
     vec2 offset = (local - bounds.xy) / bounds.zw;
     if (max(abs(offset.x), abs(offset.y)) > ${GATE_SEAL_ART_EXTENT}) return original;
@@ -308,12 +311,12 @@ const FRAGMENT_SHADER = `
 
 
 
-function createTexture(image, colorTexture = false, wrapLongitude = false) {
+function createTexture(image, colorTexture = false, wrapLongitude = false, mipmaps = wrapLongitude) {
   const texture = new THREE.Texture(image);
   texture.colorSpace = colorTexture ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.minFilter = wrapLongitude ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  texture.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = wrapLongitude;
+  texture.generateMipmaps = mipmaps;
   if (wrapLongitude) texture.wrapS = THREE.RepeatWrapping;
   texture.needsUpdate = true;
   return texture;
@@ -409,6 +412,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uGateRight: { value: new THREE.Vector4() },
         uGateBase: { value: new THREE.Vector4() },
         uGateHinges: { value: new THREE.Vector4(1, 0, 1, 0) },
+        uGateContour: { value: null }, uGateContourBounds: { value: new THREE.Vector4() },
         uGateIllumination: { value: 0 },
         uActorIdle: { value: 0 },
         uActorTime: { value: 0 },
@@ -557,6 +561,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         textures.sky?.dispose();
         textures.eclipse?.dispose();
         textures.clean?.dispose();
+        textures.gateContour?.dispose();
         wallpaperTextures.delete(key);
       }
       canvas.dataset.sceneTextures = String(sceneTextures.size);
@@ -673,9 +678,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (!entry) return null;
       if (wallpaperTextures.has(entry)) return wallpaperTextures.get(entry);
       if (!wallpaperRequests.has(entry)) {
-        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse];
+        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse ?? entry.solarAtlas, entry.gateContour];
         const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
-          .then(([backing, matte, sceneMatte, sky, clean, eclipse]) => {
+          .then(([backing, matte, sceneMatte, sky, clean, eclipse, gateContour]) => {
             if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
               || ((entry.sky || entry.water) && !sky?.naturalWidth)
               || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))) {
@@ -689,9 +694,13 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
               sky: sky ? createTexture(sky, !entry.water) : null,
               clean: clean ? createTexture(clean, true) : null,
               eclipse: eclipse ? createTexture(eclipse, true, true) : null,
+              gateContour: gateContour ? createTexture(gateContour, false, false, true) : null,
               terrain: entry.water ? 2 : Number(Boolean(entry.sky)),
               face: Boolean(entry.face && sky?.naturalWidth),
             };
+            if (textures.eclipse && (entry.solarAtlas || entry.eclipse?.endsWith('-dark-detail.webp'))) {
+              textures.eclipse.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            }
             wallpaperTextures.set(entry, textures);
             return textures;
           }).catch(() => {
@@ -712,7 +721,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms[`u${side}SceneMatte`].value = textures?.sceneMatte ?? null;
       material.uniforms[`u${side}Sky`].value = textures?.sky ?? null;
       material.uniforms[`u${side}Eclipse`].value = textures?.eclipse ?? null;
-      if (textures?.eclipse) {
+      if (side === 'Outgoing') material.uniforms.uGateContour.value = textures?.gateContour ?? null;
+      if (textures?.eclipse && entry.eclipse) {
         const landing = side === 'Incoming' && themeTransition.active && themeTransition.kind === 'chapter'
           && themeTransition.sceneIndex !== 0
           && (wallpaperRoot?.dataset.chapter !== 'intro' || wallpaperRoot?.dataset.chapterCopyPhase === 'exiting');
@@ -1085,7 +1095,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         ? gateLeafPose(outgoingAngle, continuingSeal ? themeTransition.linearProgress : 0) : null;
       material.uniforms.uGateIllumination.value = opening?.illumination ?? 0;
       if (opening?.illumination > 0) {
-        const [left, right] = GATE_LEAVES[outgoingImage.naturalHeight > outgoingImage.naturalWidth ? 'portrait' : 'wide'];
+        const orientation = outgoingImage.naturalHeight > outgoingImage.naturalWidth ? 'portrait' : 'wide';
+        const [left, right] = GATE_LEAVES[orientation];
+        material.uniforms.uGateContourBounds.value.fromArray(MERIDIAN_GATE_CONTOURS[orientation].bounds);
         material.uniforms.uGateLeft.value.set(left[0], left[1], left[2], left[3]);
         material.uniforms.uGateRight.value.set(right[0], right[1], right[2], right[3]);
         material.uniforms.uGateBase.value.set(left[4], left[5], right[4], right[5]);
@@ -1255,6 +1267,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         textures?.sky?.dispose();
         textures?.eclipse?.dispose();
         textures?.clean?.dispose();
+        textures?.gateContour?.dispose();
       });
       geometry.dispose();
       material.dispose();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareNightAtlas, retainGroundedNightTerrain } from './meridian-night-atlas.mjs';
+import { preparePeriodicGlobeAtlas, retainGroundedNightTerrain } from './meridian-night-atlas.mjs';
 
 test('dark atlases trim the stretched borders, preserve native detail, and wrap without a jump', () => {
   const width = 400, height = 200;
@@ -9,7 +9,7 @@ test('dark atlases trim the stretched borders, preserve native detail, and wrap 
     const inside = y >= 5 && y < height - 5 && x > 1 && x < width - 2;
     raw.fill(inside ? 30 + Math.round(x / 4) + y % 8 : 255, (y * width + x) * 3, (y * width + x) * 3 + 3);
   }
-  const { data, info } = prepareNightAtlas(raw, { width, height });
+  const { data, info } = preparePeriodicGlobeAtlas(raw, { width, height });
   assert.equal(info.width, 2 * info.height);
   assert(!data.includes(255), 'no smeared outer pixels survive the crop');
   const seamDx = y => Math.abs(data[(y + 1) * info.width * 3 - 3] - data[y * info.width * 3]);

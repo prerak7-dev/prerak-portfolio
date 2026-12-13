@@ -3,7 +3,7 @@ import { Waves } from 'lucide-react';
 import { PIGMENT_SCENE_SELECTORS } from '../data/livingPigmentArt.js';
 import { getSceneCoverProjection } from '../data/cinematicViewport.js';
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
-import { discoveryContext, findScenicDiscovery, getScenicDiscoveries, isScenicTap } from '../utils/scenicDiscoveries.js';
+import { discoveryContext, findScenicDiscovery, getScenicDiscoveries, homeWaterHitBounds, isScenicTap } from '../utils/scenicDiscoveries.js';
 import { scenicDiscoveryField } from '../state/scenicDiscoveryStore.js';
 import { subscribeSpatialMotion } from '../state/spatialMotionStore.js';
 import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
@@ -14,12 +14,17 @@ const QUIET_CONTENT = 'a,button,input,textarea,select,[role="tab"],[role="dialog
 
 const styles = `
   .scenic-discoveries { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .scenic-discoveries[data-home-water] { z-index: 6; }
   .scenic-discovery { position: absolute; width: 44px; height: 44px; padding: 10px;
     transform: translate(-50%, -50%); border: 0; border-radius: 50%; background: transparent;
     color: var(--ink); pointer-events: none; opacity: 0; }
   .scenic-discovery:focus-visible { opacity: 1; outline: 2px solid var(--ink); outline-offset: 3px;
     background: var(--bg); pointer-events: auto; }
   .scenic-discovery svg { width: 24px; height: 24px; }
+  .scenic-discoveries[data-home-water] .scenic-discovery {
+    transform: none; pointer-events: auto; cursor: pointer; touch-action: pan-y;
+  }
+  .scenic-discoveries[data-home-water] .scenic-discovery:focus-visible { background: none; }
   @media (prefers-reduced-motion: reduce) { .scenic-discoveries { display: none; } }
 `;
 
@@ -33,15 +38,17 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const context = discoveryContext(sceneIndex, theme, portrait);
     let press = null, placementFrame = 0;
+    const home = chapter === 'intro';
     const available = () => ready && !reduced.matches && !document.hidden
       && root.classList.contains('chapter-settled') && root.dataset.chapterCopyPhase === 'idle'
       && (chapter !== 'intro' || root.dataset.homeIntroStage === 'complete')
       && !document.documentElement.classList.contains('theme-contour-transition-active');
     const interrupt = () => { press = null; scenicDiscoveryField.release(performance.now()); };
     const measure = () => readSceneImageProjection(root.querySelector(PIGMENT_SCENE_SELECTORS[sceneIndex]),
-      getSceneCoverProjection(innerWidth, innerHeight), innerWidth);
+      getSceneCoverProjection(innerWidth, innerHeight, portrait ? .5 : 16 / 9), innerWidth);
     const locate = event => {
-      if (!available() || event.target.closest(QUIET_CONTENT) || document.getSelection()?.type === 'Range') return null;
+      const waterButton = home && layer.contains(event.target.closest('.scenic-discovery'));
+      if (!available() || (!waterButton && event.target.closest(QUIET_CONTENT)) || document.getSelection()?.type === 'Range') return null;
       const p = measure(), x = (event.clientX - p.left) / p.width, y = (event.clientY - p.top) / p.height;
       const target = findScenicDiscovery(targets, x, y);
       return target ? { target, point: { x, y } } : null;
@@ -76,6 +83,15 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
       layer.inert = !available();
       [...layer.querySelectorAll('button')].forEach((button, index) => {
         const [u, v] = targets[index].anchor;
+        if (home) {
+          const [left, top, right, bottom] = homeWaterHitBounds(targets[index].region, portrait);
+          const x = Math.max(0, p.left + left * p.width), y = Math.max(0, p.top + top * p.height);
+          const w = Math.min(innerWidth, p.left + right * p.width) - x;
+          const h = Math.min(innerHeight, p.top + bottom * p.height) - y;
+          button.hidden = w <= 0 || h <= 0;
+          Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${Math.max(0, w)}px`, height: `${Math.max(0, h)}px` });
+          return;
+        }
         const x = p.left + u * p.width, y = p.top + v * p.height;
         const [cx, cy, rx, ry] = targets[index].region;
         // A partly cropped subject still needs a complete keyboard focus ring.
@@ -118,9 +134,9 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
     };
   }, [theme, chapter, ready, portrait, sceneIndex, onRipple]);
 
-  return <div ref={ref} className="scenic-discoveries" aria-label="Water ripples">
+  return <div ref={ref} className="scenic-discoveries" data-home-water={chapter === 'intro' ? '' : undefined} aria-label="Water ripples">
     <style>{styles}</style>
     {targets.map(target => <button key={target.id} className="scenic-discovery" type="button" aria-label={target.label}
-      title={target.label} onClick={() => triggerRef.current?.(target)}><Waves aria-hidden="true" /></button>)}
+      title={target.label} onClick={event => { if (chapter !== 'intro' || !event.detail) triggerRef.current?.(target); }}><Waves aria-hidden="true" /></button>)}
   </div>;
 });

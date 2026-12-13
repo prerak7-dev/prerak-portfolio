@@ -17,6 +17,12 @@ export function getScenicDiscoveries(sceneIndex, portrait = false) {
   }] : []);
 }
 
+// The moving paint feathers along the bank; the interactive lane starts at
+// the actual waterline, below the gate and its seal target.
+export function homeWaterHitBounds([x, y, rx, ry], portrait) {
+  return [x - rx * .91, Math.max(portrait ? .758 : .776, y - ry * .94), x + rx * .91, y + ry * .91];
+}
+
 export function findScenicDiscovery(targets, x, y) {
   if (x < 0 || x > 1 || y < 0 || y > 1) return undefined;
   return targets.find(({ region: [cx, cy, rx, ry], horizon }) => y <= horizon

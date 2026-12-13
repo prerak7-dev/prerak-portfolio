@@ -1,6 +1,6 @@
 import { GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, WALLPAPER_ORBIT_DEPTH, WALLPAPER_REVEAL_END, WALLPAPER_REVEAL_START } from './wallpaperMotion.js';
 import { MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, MERIDIAN_NIGHT_TERRAIN_EDGE } from '../data/meridianHome.js';
-import { MERIDIAN_GLOBE_GLSL } from '../data/meridianGlobe.js';
+import { MERIDIAN_NIGHT_LIMB_END } from '../data/meridianGlobe.js';
 
 export const WALLPAPER_LAYERS_GLSL = `
   vec3 decodeWallpaperPaper(vec3 paper, vec3 source, float deltaEncoding) {
@@ -31,17 +31,15 @@ export const WALLPAPER_LAYERS_GLSL = `
     return daylight > .5 ? 1. - terrain : 1. - smoothstep(${MERIDIAN_NIGHT_TERRAIN_EDGE.join(', ')}, terrain);
   }
 
-  ${MERIDIAN_GLOBE_GLSL}
-
   vec3 eclipsePaint(vec3 behind, sampler2D face, vec2 local, float daylight, vec2 pixel) {
     float r = length(local);
-    if (r > (daylight > .5 ? 1.16 : 1.005)) return behind;
+    if (r > (daylight > .5 ? 1.16 : ${MERIDIAN_NIGHT_LIMB_END})) return behind;
     vec2 normal = local / max(.02, r);
     float aa = clamp(.7 * length(normal * pixel), .0005, .005);
     float silhouette = 1. - smoothstep(1. - aa, 1. + aa, r);
     vec3 sphere = meridianGlobeNormal(local, r);
     vec3 pigment = texture2D(face, meridianGlobeUv(sphere, uEclipseTurn)).rgb;
-    if (daylight < .5) return mix(behind, pigment, silhouette);
+    if (daylight < .5) return mix(behind, pigment, silhouette) + meridianNightLimb(behind, pigment, r, silhouette, normal);
     vec3 stone = pigment * meridianDayGlobeTone(pigment, sphere);
     float right = smoothstep(.10, .88, normal.x - .27 * normal.y);
     float core = exp(-pow((r - .998) / .0056, 2.));
@@ -69,7 +67,7 @@ export const WALLPAPER_LAYERS_GLSL = `
     float faceCoverage = 0.;
     float spinCoverage = 1.;
     float clothCoverage = 1.;
-    float solarCoverage = 1.;
+    float solarCoverage = enabled;
 
     // One composition at every moving pose. Only the sample coordinates
     // change: no flat/layered crossfade, rim lift, or old-position detail.
@@ -109,7 +107,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       vec3 shelf = landscape ? readPainting(shoreMatte, cliffPoint).rgb : vec3(0.);
       float cliff = shelf.b;
       if (homeSky) clothCoverage = cliff;
-      solarCoverage = orbit * (1. - cliff);
+      solarCoverage = orbit * (1. - cliff) * enabled;
       float sun = coast ? readPainting(sceneMatte, valleyPoint).b : 0.;
       if (coast) spinCoverage = 0.;
       float left = landscape ? readPainting(shoreMatte, leftPoint).r : 0.;
@@ -162,7 +160,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       // surfaces. Their overlap must never briefly reveal the backing.
       if (caseFocus > 0.) orbit *= (1. - transfer) / max(.0001, 1. - faceCoverage);
       bool solarShore = mix(uOutgoingActorMotion[0].x, uIncomingActorMotion[0].x, incoming) > 5.5;
-      if (solarShore && cliff < 1. && orbitPoint.y > .67 && orbitPoint.y < .81) {
+      if (solarShore && enabled > 0. && cliff < 1. && orbitPoint.y > .67 && orbitPoint.y < .81) {
         float hiddenShore = readPainting(shoreMatte, orbitPoint).b;
         float reveal = max(0., hiddenShore - cliff);
         if (reveal > 0.) {
@@ -171,10 +169,9 @@ export const WALLPAPER_LAYERS_GLSL = `
             vec2 local = (orbitPoint - disk.xy) / disk.zw;
             float limb = 1. - smoothstep(.95, .997, length(local));
             if (local.y <= 0. || limb <= 0.) continue;
-            // The original paint ends at the old shoreline. Continue only
-            // the exposed crescent from the visible upper face of each sun.
-            vec2 reflected = disk.xy + vec2(local.x, -local.y) * disk.zw;
-            color = mix(color, readPainting(original, reflected).rgb, reveal * limb);
+            // The same curved material continues below the moving shore.
+            float turn = uActorTime * mix(uOutgoingActorMotion[i].y, uIncomingActorMotion[i].y, incoming);
+            color = mix(color, paintedSolarSurface(eclipse, local, turn, float(i)), reveal * limb * enabled);
           }
         }
       }
@@ -221,7 +218,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       actorPoint = point - shift * actorDepth;
     }
     float bypassOrbit = homeSky ? 1. : smoothstep(0., .18, caseFocus);
-    vec4 animated = paintedScene(original, actorPoint, seal, angle, incoming, registeredSky, bypassOrbit, vec3(spinCoverage, clothCoverage, solarCoverage), coverage);
+    vec4 animated = paintedScene(original, eclipse, actorPoint, seal, angle, incoming, registeredSky, bypassOrbit, vec3(spinCoverage, clothCoverage, solarCoverage), coverage);
     if (homeSky && pose <= 0.) {
       vec2 live = eclipsePoint(point, moonRegion, eclipseRise);
       if (length(live) < 1.16) {

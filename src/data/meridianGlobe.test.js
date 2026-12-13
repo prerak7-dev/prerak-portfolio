@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { meridianGlobeSurface, meridianDayGlobeTone } from './meridianGlobe.js';
+import { meridianGlobeSurface, meridianDayGlobeTone, meridianNightLimbWeight, MERIDIAN_NIGHT_LIMB_END } from './meridianGlobe.js';
 
 test('meridian turns through longitude while keeping its latitude and light fixed', () => {
   for (const [x, y] of [[0, 0], [.97, .03], [-.65, .4], [.19, -.94]]) {
@@ -11,6 +11,13 @@ test('meridian turns through longitude while keeping its latitude and light fixe
     assert(Math.abs((quarter.u - first.u + 1) % 1 - .25) < 1e-10);
     assert(Math.abs(meridianGlobeSurface(x, y, 2 * Math.PI).u - first.u) < 1e-10);
   }
+});
+
+test('night air is confined to the rim and never changes the opaque body', () => {
+  assert.equal(meridianNightLimbWeight(.92, 1, 1, 0), 0);
+  assert.equal(meridianNightLimbWeight(.999, 1, 1, 0), 0);
+  assert(meridianNightLimbWeight(1.008, 0, 1, 0) > meridianNightLimbWeight(1.008, 0, -1, 0));
+  assert.equal(meridianNightLimbWeight(MERIDIAN_NIGHT_LIMB_END, 0, 1, 0), 0);
 });
 
 test('longitude foreshortens toward the limb; daylight preserves light stock', () => {

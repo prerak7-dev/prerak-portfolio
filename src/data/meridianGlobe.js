@@ -4,6 +4,9 @@ const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
 const noon = [.758, .465, .457];
 const luma = [.2126, .7152, .0722];
 const phase = .54;
+export const MERIDIAN_NIGHT_LIMB_END = 1.046;
+const limbWidth = .017;
+const limbLight = [.009, .010, .013];
 const unit = value => Math.max(0, Math.min(1, value));
 const smooth = (lo, hi, value) => {
   const t = unit((value - lo) / (hi - lo));
@@ -26,6 +29,17 @@ export function meridianDayGlobeTone(pigment, { z, light }) {
   return 1 - (.031 + .072 * density) * (1 - light) * (1.30 - .30 * z);
 }
 
+// The air is outside the opaque rock, not a veil over the painting.
+export function meridianNightLimbWeight(r, cover, x, y) {
+  const facing = .36 + .64 * smooth(-.68, .98, x - .44 * y);
+  return (1 - cover) * facing * Math.exp(-((Math.max(0, r - 1) / limbWidth) ** 2))
+    * (1 - smooth(1.018, MERIDIAN_NIGHT_LIMB_END, r));
+}
+
+export function meridianNightLimbLight(behind, pigment, channel) {
+  return behind * .16 + pigment * .105 + limbLight[channel];
+}
+
 export const MERIDIAN_GLOBE_GLSL = `
   vec3 meridianGlobeNormal(vec2 local, float r) {
     return vec3(local.x, -local.y, 0.) / max(1., r) + vec3(0., 0., sqrt(max(0., 1. - r * r)));
@@ -41,5 +55,12 @@ export const MERIDIAN_GLOBE_GLSL = `
     float light = smoothstep(-.44, .88, dot(n, vec3(${noon.join(', ')})));
     float density = 1. - smoothstep(.59, .95, dot(pigment, vec3(${luma.join(', ')})));
     return 1. - (.031 + .072 * density) * (1. - light) * (1.30 - .30 * n.z);
+  }
+
+  vec3 meridianNightLimb(vec3 behind, vec3 pigment, float r, float cover, vec2 normal) {
+    float facing = .36 + .64 * smoothstep(-.68, .98, normal.x - .44 * normal.y);
+    float film = (1. - cover) * facing * exp(-pow(max(0., r - 1.) / ${limbWidth}, 2.));
+    film *= 1. - smoothstep(1.018, ${MERIDIAN_NIGHT_LIMB_END}, r);
+    return (behind * .16 + pigment * .105 + vec3(${limbLight.join(', ')})) * film;
   }
 `;

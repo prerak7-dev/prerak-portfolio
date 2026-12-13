@@ -1,6 +1,8 @@
 import { CHRONOLOGY_MOONS } from './chronologyMoonRegistration.js';
 import { caseStudyFaceAsset } from './caseStudyArt.js';
 import { meridianEclipseAsset } from './meridianHome.js';
+import { MERIDIAN_GATE_CONTOURS } from './meridianGateContours.js';
+import { coresGlobeAtlas } from './coresGlobeArt.js';
 
 const SCENES = ['home-meridian', 'cores', 'systems', 'chronology', 'field', 'surface'];
 const entry = (key, scene) => {
@@ -17,8 +19,10 @@ const entry = (key, scene) => {
     ...(scene === 'home-meridian' ? {
       clean: `${paper}-without-eclipse.webp`,
       eclipse: meridianEclipseAsset(appearance, key.endsWith('/portrait')),
+      gateContour: MERIDIAN_GATE_CONTOURS[key.endsWith('/portrait') ? 'portrait' : 'wide'].asset,
     } : {}),
     ...(scene === 'surface' ? { water: `${paper}-water-delta.webp` } : {}),
+    ...(scene === 'cores' ? { solarAtlas: coresGlobeAtlas(appearance) } : {}),
     ...(scene === 'systems' ? { face: caseStudyFaceAsset(appearance) } : {}),
   });
 };

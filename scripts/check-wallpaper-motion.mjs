@@ -6,6 +6,7 @@ import { GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, wallpaperReveal } from '../
 import { getWallpaperLayers } from '../src/data/wallpaperLayers.js';
 import { MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, meridianGatePoint } from '../src/data/meridianHome.js';
 import { gateSealLandmark } from '../src/utils/gateSealMotion.js';
+import { getPaintedSubjects } from '../src/data/paintedSubjects.js';
 
 const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const { chromium, devices } = require('playwright');
@@ -15,6 +16,7 @@ const landscapesOnly = process.argv.includes('--landscapes-only');
 const liveMotion = process.argv.includes('--live-motion');
 const checkGlobe = process.argv.includes('--globe');
 const checkTurntable = process.argv.includes('--turntable');
+const checkLightTurntable = process.argv.includes('--light-turntable');
 const chapters = process.argv.find(value => value.startsWith('--chapters='))?.slice(11).split(',');
 await mkdir(output, { recursive: true });
 const server = await chromium.launchServer({
@@ -92,7 +94,7 @@ async function checkAxialRotation(page, label) {
   console.log(`${label}: axial turn changed surface ${ (surface / surfacePixels).toFixed(2) } / 255; atmosphere ${ (sky / skyPixels).toFixed(2) } / 255`);
 }
 
-async function captureNightTurntable(page, label) {
+async function captureTurntable(page, label) {
   const { turntable } = await page.evaluate(() => new Promise(resolve => {
     window.captureWallpaper = resolve;
     window.captureTurntable = true;
@@ -106,8 +108,30 @@ async function captureNightTurntable(page, label) {
     left: (i % 4) * 320, top: Math.floor(i / 4) * 200,
   })));
   await sharp({ create: { width: 1280, height: 400, channels: 3, background: '#121214' } })
-    .composite(tiles).jpeg({ quality: 92 }).toFile(`${output}/${label}-night-turntable.jpg`);
+    .composite(tiles).jpeg({ quality: 92 }).toFile(`${output}/${label}-turntable.jpg`);
   console.log(`${label}: full rotation closed with ${error.toFixed(3)} / 255 mean RGB error`);
+}
+
+async function checkCoresSolarPixels(pose, portrait) {
+  const read = data => sharp(Buffer.from(data.split(',')[1], 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [{ data: a, info: { width, height } }, { data: b }] = await Promise.all([read(pose.active), read(pose.turned)]);
+  const [left, top, w, h] = pose.projection;
+  const [screenW, screenH] = pose.viewport;
+  for (const { region: [cx, cy, rx, ry], name } of getPaintedSubjects(1, portrait).slice(0, 3)) {
+    let sum = 0, count = 0;
+    for (let y = -.58; y < .12; y += .052) for (let x = -.54; x < .54; x += .044) {
+      if (x * x + y * y > .42) continue;
+      const px = Math.round((left + (cx + x * rx) * w) * width / screenW);
+      const py = Math.round((top + (cy + y * ry) * h) * height / screenH);
+      if (px < 0 || px >= width || py < 0 || py >= height) continue;
+      const i = (py * width + px) * 4;
+      if (a[i + 3] < 190 || b[i + 3] < 190) continue;
+      sum += (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3;
+      count++;
+    }
+    assert(count > 50 && sum / count > 1, `${name}: the actual sun face must change (${(sum / count).toFixed(2)})`);
+    console.log(`${name}: ${ (sum / count).toFixed(2) } / 255 change in the face, at fixed viewpoint`);
+  }
 }
 
 try {
@@ -280,7 +304,9 @@ try {
           const mode = await appearance.getAttribute('aria-checked') === 'true' ? 'light' : 'dark';
           await checkPoseContinuity(page, `${label} ${season} ${mode}`);
           if (checkGlobe) await checkAxialRotation(page, `${label} ${season} ${mode}`);
-          if (checkTurntable && mode === 'dark') await captureNightTurntable(page, `${label}-${season.toLowerCase()}`);
+          if (checkTurntable && mode === (checkLightTurntable ? 'light' : 'dark')) {
+            await captureTurntable(page, `${label}-${season.toLowerCase()}-${mode}`);
+          }
           if (process.argv.includes('--snapshots')) {
             await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-${mode}.png` });
           }
@@ -444,7 +470,7 @@ try {
         window.captureActorTurn = turn;
       }), scene === 1 || scene === 3);
       assert.notEqual(pose.active, pose.neutral, `${chapter} must respond to wallpaper movement`);
-      if (scene === 1) assert.notEqual(pose.active, pose.turned, 'The Cores suns should keep animating at a fixed offset');
+      if (scene === 1) await checkCoresSolarPixels(pose, label === 'mobile');
       await page.screenshot({ path: `${output}/${label}-${name}.png` });
       if (scene === 3) {
         const [paint, turned] = await Promise.all([pixels(pose.active), pixels(pose.turned)]);

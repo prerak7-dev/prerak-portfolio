@@ -1,32 +1,24 @@
 import { MERIDIAN_GATE_SCALE } from '../data/meridianHome.js';
 
 export const HINGED_GATE_GLSL = `
-  // The closed and rotated leaves use the same painted samples. Return the
-  // inverse perspective projection and antialias only the inner slab outline.
-  vec3 gateLeafUV(vec2 p, vec4 edges, vec2 base, vec2 lens) {
-    float along = (p.x - edges.x) / (edges.y - edges.x);
-    float t = along / max(.05, lens.x - along * lens.y);
-    float yCenter = (edges.z + base.x) * .5;
-    float y = yCenter + (p.y - yCenter) * (1. + t * lens.y);
-    float top = mix(edges.z, edges.w, t);
-    float bottom = mix(base.x, base.y, t);
-    float a = fwidth(t) * .71 + .001;
-    float b = fwidth(y) * .71 + .00035;
-    float cover = smoothstep(-a, a, t) * (1. - smoothstep(1. - a, 1. + a, t));
-    cover *= smoothstep(top - b, top + b, y) * (1. - smoothstep(bottom - b, bottom + b, y));
-    return vec3(mix(edges.x, edges.y, t), y, cover);
+  vec3 gateContours(vec2 p) {
+    vec2 uv = (p - uGateContourBounds.xy) / max(vec2(.0001), uGateContourBounds.zw);
+    if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) return vec3(0.);
+    return readPainting(uGateContour, uv).rgb;
   }
 
-  float gateFreeEdge(vec2 p, vec4 edges, vec2 base, vec2 lens, float aa, float swing) {
-    float perspective = 1. + lens.y;
-    float edge = mix(edges.x, edges.y, lens.x / perspective);
-    float center = (edges.z + base.x) * .5;
-    float top = center + (edges.w - center) / perspective;
-    float bottom = center + (base.y - center) / perspective;
-    float edgeDepth = sign(edges.y - edges.x) * (p.x - edge);
-    float thickness = .009 * ${MERIDIAN_GATE_SCALE} * swing * sqrt(max(0., 1. - lens.x * lens.x));
-    return smoothstep(-aa, aa, edgeDepth) * (1. - smoothstep(thickness - aa, thickness + aa, edgeDepth))
-      * smoothstep(top, top + .004, p.y) * (1. - smoothstep(bottom - .004, bottom, p.y));
+  // Undo the perspective swing before looking up the authored silhouette.
+  // A stone edge and the paint on either side use the same inverse projection.
+  vec2 gateLeafUV(vec2 p, vec4 edges, vec2 base, vec2 lens) {
+    float along = (p.x - edges.x) / (edges.y - edges.x);
+    float t = along / max(.025, lens.x - along * lens.y);
+    float yCenter = (edges.z + base.x) * .5;
+    float y = yCenter + (p.y - yCenter) * (1. + t * lens.y);
+    return vec2(mix(edges.x, edges.y, t), y);
+  }
+
+  float gateLeafCoverage(vec2 source, float right) {
+    return dot(gateContours(source).rg, vec2(1. - right, right));
   }
 
   vec3 thresholdStone(vec2 source, vec4 edges, vec2 lens) {
@@ -39,14 +31,34 @@ export const HINGED_GATE_GLSL = `
     float turn = 1. - lens.x;
     float grain = dot(face, vec3(.2126, .7152, .0722));
     float across = clamp((source.x - edges.x) / (edges.y - edges.x), 0., 1.);
-    float diffuse = 1. - turn * (.49 - .16 * across);
-    return face * diffuse + uPigment * grain * turn * across * .15;
+    float diffuse = 1. - turn * (.37 - .12 * across);
+    return face * diffuse + uPigment * grain * turn * across * .085;
+  }
+
+  vec3 gateCarvedLeaf(vec3 under, vec2 p, vec4 edges, vec2 base, vec2 lens, float right, float pocket) {
+    vec2 face = gateLeafUV(p, edges, base, lens);
+    float cover = gateLeafCoverage(face, right);
+    float swing = sqrt(max(0., 1. - lens.x * lens.x));
+    // Sample the extruded thickness along the same outline. This leaves the
+    // chip marks and stepped sill attached to the exposed side of each leaf.
+    float size = abs(edges.y - edges.x) * .14 * swing;
+    float falloff = 1. / (1. + lens.y);
+    vec2 width = vec2(sign(edges.y - edges.x) * size, (p.y - (edges.z + base.x) * .5) * .045 * swing) * falloff;
+    vec2 back = gateLeafUV(p - width, edges, base, lens);
+    vec2 midway = gateLeafUV(p - width * .49, edges, base, lens);
+    float edge = max(gateLeafCoverage(back, right), gateLeafCoverage(midway, right));
+    float stoneX = mix(edges.x, edges.y, clamp((back.x - edges.x) / (edges.y - edges.x), .035, .90));
+    vec3 grain = thresholdStone(vec2(stoneX, back.y), edges, lens);
+    float grainLevel = dot(grain, vec3(.2126, .7152, .0722));
+    vec3 bevel = grain * mix(.64, .40, swing) + uPigment * grainLevel * swing * .12;
+    vec3 pixel = mix(under, bevel, edge * pocket * smoothstep(.025, .20, swing));
+    return mix(pixel, thresholdStone(face, edges, lens), cover * pocket);
   }
 
   vec4 movingThreshold(vec3 under, vec3 beyond, vec2 p) {
     float opened = uGateIllumination;
     float scale = ${MERIDIAN_GATE_SCALE};
-    if (opened <= .00001 || p.x < uGateLeft.x - .037 * scale || p.x > uGateRight.x + .037 * scale) return vec4(under, 0.);
+    if (opened <= .00001 || p.x < uGateContourBounds.x - .012 || p.x > uGateContourBounds.x + uGateContourBounds.z + .012) return vec4(under, 0.);
     float floor = (uGateBase.y + uGateBase.w) * .5;
     float crown = min(uGateLeft.w, uGateRight.w);
     if (p.y < crown - .006 * scale || p.y > floor + .19 * scale) return vec4(under, 0.);
@@ -66,35 +78,23 @@ export const HINGED_GATE_GLSL = `
       return vec4(mix(under, max(under, reflected), glint), 0.);
     }
 
-    vec3 restA = gateLeafUV(p, uGateLeft, uGateBase.xy, vec2(1., 0.));
-    vec3 restB = gateLeafUV(p, uGateRight, uGateBase.zw, vec2(1., 0.));
-    vec3 left = gateLeafUV(p, uGateLeft, uGateBase.xy, uGateHinges.xy);
-    vec3 right = gateLeafUV(p, uGateRight, uGateBase.zw, uGateHinges.zw);
-    float aa = fwidth(p.x) * .85 + .0003;
-    float slit = smoothstep(uGateLeft.y - aa, uGateLeft.y + aa, p.x)
-      * (1. - smoothstep(uGateRight.y - aa, uGateRight.y + aa, p.x));
-    slit *= smoothstep(crown, crown + .011, p.y) * (1. - smoothstep(floor - .01, floor, p.y));
-    float window = max(slit, max(restA.z, restB.z));
-    float entrance = window * smoothstep(.012, .18, opened);
+    vec3 contour = gateContours(p);
+    float restFace = max(contour.r, contour.g);
+    float window = max(restFace, contour.b);
+    if (window <= .0001) return vec4(under, 0.);
+    float entrance = max(restFace * smoothstep(0., .09, opened), contour.b * smoothstep(.015, .37, opened));
     // The opening and the dissolve look onto the same world-space pixels.
     // Occlusion recedes as more of the sky becomes visible between the leaves.
-    float depth = mix(.48, .96, opened) * (.82 + .18 * smoothstep(.03, .42, height));
+    float depth = mix(.28, .96, smoothstep(.02, .95, opened)) * (.79 + .21 * smoothstep(.03, .42, height));
     float hingeDistance = min(p.x - uGateLeft.x, uGateRight.x - p.x);
-    float jamb = smoothstep(0., .012, hingeDistance);
-    float recess = (1. - .27 * smoothstep(.86, 1., height)) * mix(.67, 1., jamb);
-    vec3 passage = beyond * depth * recess;
+    float jamb = smoothstep(0., .017 * scale, hingeDistance);
+    float recess = (1. - .33 * smoothstep(.86, 1., height)) * mix(.49, 1., jamb);
+    float sillLight = pow(height, 5.) * (1. - smoothstep(0., .037 * scale, abs(p.x - middle)));
+    vec3 passage = beyond * depth * recess + uPigment * sillLight * (.026 + .058 * opened);
     vec3 pixel = mix(under, passage, entrance);
 
-    float rimA = gateFreeEdge(p, uGateLeft, uGateBase.xy, uGateHinges.xy, aa, opened);
-    float rimB = gateFreeEdge(p, uGateRight, uGateBase.zw, uGateHinges.zw, aa, opened);
-    vec3 stoneA = thresholdStone(left.xy, uGateLeft, uGateHinges.xy);
-    vec3 stoneB = thresholdStone(right.xy, uGateRight, uGateHinges.zw);
-    vec3 sideA = mix(thresholdStone(vec2(uGateLeft.y - .003, left.y), uGateLeft, uGateHinges.xy) * .53, uPigment, .22);
-    vec3 sideB = mix(thresholdStone(vec2(uGateRight.y + .003, right.y), uGateRight, uGateHinges.zw) * .59, uPigment, .26);
-    pixel = mix(pixel, sideA, rimA * entrance);
-    pixel = mix(pixel, sideB, rimB * entrance);
-    pixel = mix(pixel, stoneA, left.z * window);
-    pixel = mix(pixel, stoneB, right.z * window);
+    pixel = gateCarvedLeaf(pixel, p, uGateLeft, uGateBase.xy, uGateHinges.xy, 0., window);
+    pixel = gateCarvedLeaf(pixel, p, uGateRight, uGateBase.zw, uGateHinges.zw, 1., window);
 
     // The rotating medallion seats back into its recess as the gap widens.
     vec2 lock = (p - uOutgoingSeal.xy) / max(vec2(.0001), uOutgoingSeal.zw);

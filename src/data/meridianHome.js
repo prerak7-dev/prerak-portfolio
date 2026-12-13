@@ -12,12 +12,12 @@ export const MERIDIAN_NATIVE_SEAL = Object.freeze({
 export const MERIDIAN_ECLIPSE_RISE = .029;
 export const MERIDIAN_ECLIPSE_DEPTH = .045;
 export const MERIDIAN_ECLIPSE_TURN_SECONDS = 164;
-export const MERIDIAN_NIGHT_TERRAIN_EDGE = [.55, .96];
+export const MERIDIAN_NIGHT_TERRAIN_EDGE = [.47, .965];
 export const MERIDIAN_GLOBE_FOLDER = 'cinematic/meridian-globe-v1';
 
 export function meridianEclipseAsset(appearance, portrait = false) {
   const day = isLightAppearance(appearance);
-  return `${MERIDIAN_GLOBE_FOLDER}/${getSeason(appearance)}-${day ? 'light' : 'dark'}${day && portrait ? '-portrait' : ''}.webp`;
+  return `${MERIDIAN_GLOBE_FOLDER}/${getSeason(appearance)}-${day ? `light-periodic${portrait ? '-portrait' : ''}` : 'dark-detail'}.webp`;
 }
 
 // Night replaces the painted sky, including any thin haze baked into it.

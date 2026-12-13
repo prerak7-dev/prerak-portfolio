@@ -5,10 +5,10 @@ import { GATE_CORE_COMMIT, GATE_LEAVES, gateLeafPerspective, gateLeafPose, gateP
 test('the inner leaves wait for the seal, then swing with a small mechanical delay', () => {
   assert.deepEqual(gateLeafPose(0), { left: 0, right: 0, illumination: 0 });
   assert.deepEqual(gateLeafPose(50), gateLeafPose(0));
-  const opening = gateLeafPose(73);
+  const opening = gateLeafPose(63);
   assert(opening.left > 0 && opening.right === 0);
   let previous = opening;
-  for (let seal = 74; seal <= 180; seal++) {
+  for (let seal = 64; seal <= 180; seal++) {
     const next = gateLeafPose(seal);
     assert(next.left >= previous.left && next.right >= previous.right && next.illumination >= previous.illumination);
     previous = next;

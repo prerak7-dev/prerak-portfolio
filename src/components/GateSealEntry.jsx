@@ -17,11 +17,13 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
 
   useLayoutEffect(() => {
     const entry = entryRef.current;
+    const control = entry.querySelector('button');
     const root = entry.closest('.archive-viewport');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let disposed = false, frame = 0, commitFrame = 0;
     let timer = 0, operation = 0;
     let phase = 'idle', latched = false, touchClickUntil = 0;
+    let touch = null;
     const restWaiters = new Set();
     const resolveRest = () => { restWaiters.forEach(resolve => resolve()); restWaiters.clear(); };
     const setPhase = next => {
@@ -33,7 +35,8 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
     const available = () => isActive && !disposed && !document.hidden
       && root.dataset.chapter === 'intro' && root.dataset.chapterCopyPhase === 'idle'
       && !getThemeContourTransition().active && !entry.closest('[inert], [data-home-awaiting]')
-      && entry.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      && (control.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })
+        ?? (control.offsetWidth > 0 && getComputedStyle(control).visibility === 'visible'));
     const stop = () => {
       operation++;
       const pose = getGateSealPose();
@@ -56,6 +59,7 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
     };
     const cancel = (immediate = false) => {
       latched = false;
+      touch = null;
       if (immediate || !available() || reduced.matches) {
         stop(); settleGateSeal(0, theme, portrait); setPhase('idle');
       } else if (phase === 'turning' || phase === 'unlocked') {
@@ -66,12 +70,12 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
     const begin = (automatic = false) => {
       if (restWaiters.size || !available() || phase === 'unlocked') return;
       latched ||= automatic;
-      if (phase === 'turning') return;
       // Explicit activation is immediate for reduced-motion readers. Hover/hold
       // still uses the full dwell, without rotating the artwork in that mode.
       if (automatic && reduced.matches) {
         stop(); setPhase('unlocked'); enterRef.current(); return;
       }
+      if (phase === 'turning') return;
       setPhase('turning');
       run(GATE_SEAL_ANGLE, GATE_SEAL_HOLD_MS, () => {
         if (!available()) { cancel(true); return; }
@@ -122,6 +126,7 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
       leave: () => { if (!latched && phase === 'turning') cancel(); },
       press: event => {
         if (event.pointerType === 'mouse' || !event.isPrimary || !available()) return;
+        touch = { id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now() };
         event.preventDefault(); touchClickUntil = performance.now() + GATE_SEAL_HOLD_MS + 1000;
         event.currentTarget.setPointerCapture(event.pointerId); begin();
       },
@@ -132,10 +137,16 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
       },
       release: event => {
         if (event.pointerType === 'mouse') return;
-        touchClickUntil = performance.now() + 600;
+        const now = performance.now();
+        touchClickUntil = now + 600;
+        const tapped = touch?.id === event.pointerId && now - touch.started < 360
+          && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 10;
+        touch = null;
+        if (tapped && phase === 'turning') { begin(true); return; }
         if (phase === 'turning') cancel();
       },
       cancel: () => { if (phase !== 'unlocked') cancel(); },
+      loseCapture: () => { if (touch && phase !== 'unlocked') cancel(); },
       activate: event => {
         if (event.currentTarget.classList.contains('gate-seal-control') && event.detail && performance.now() < touchClickUntil) return;
         begin(true);
@@ -164,7 +175,7 @@ export function GateSealEntry({ isActive, theme, onEnter }) {
         onPointerEnter={event => controller.current?.hover(event)} onPointerLeave={() => controller.current?.leave()}
         onPointerDown={event => controller.current?.press(event)} onPointerMove={event => controller.current?.move(event)}
         onPointerUp={event => controller.current?.release(event)} onPointerCancel={() => controller.current?.cancel()}
-        onLostPointerCapture={() => controller.current?.cancel()} onClick={event => controller.current?.activate(event)} />
+        onLostPointerCapture={() => controller.current?.loseCapture()} onClick={event => controller.current?.activate(event)} />
       <span className="gate-seal-status" ref={statusRef} role="status" aria-live="polite" />
     </div>
   );

@@ -36,8 +36,8 @@ test('night globe replaces thin haze completely and remains behind solid foregro
     const night = meridianEclipseSkyWeight(terrain, false);
     assert.equal(meridianEclipseSkyWeight(terrain, true), 1 - terrain);
     assert(night <= previous);
-    if (terrain <= .55) assert.equal(night, 1);
+    if (terrain <= .47) assert.equal(night, 1);
     previous = night;
   }
-  assert.equal(meridianEclipseSkyWeight(.96, false), 0, 'Solid peaks should not turn transparent');
+  assert.equal(meridianEclipseSkyWeight(.965, false), 0, 'Solid peaks should not turn transparent');
 });

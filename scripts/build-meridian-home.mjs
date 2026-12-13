@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { SEASONS } from '../src/data/themeAppearance.js';
 import { MERIDIAN_ECLIPSE, MERIDIAN_ECLIPSE_RISE, meridianEclipseAsset, meridianEclipseSkyWeight } from '../src/data/meridianHome.js';
-import { meridianGlobeSurface, meridianDayGlobeTone } from '../src/data/meridianGlobe.js';
+import { MERIDIAN_NIGHT_LIMB_END, meridianGlobeSurface, meridianDayGlobeTone, meridianNightLimbWeight, meridianNightLimbLight } from '../src/data/meridianGlobe.js';
 import { paperLinear, paperSrgb, registerWallpaperPlates } from './wallpaper-register-plates.mjs';
 import { rebuildMeridianLayers, removeGateAfterimage } from './meridian-layer-rebuild.mjs';
 import { restoreMountainBehindGate } from './meridian-mountain-repair.mjs';
@@ -46,7 +46,7 @@ async function build(season, mode, portrait) {
     await sharp(buffer, { raw: { width, height, channels } }).webp({ lossless, quality: 97, effort: 4 }).toBuffer());
   const globeTerrain = async scene => {
     if (mode === 'light') return scene;
-    const terrain = retainGroundedNightTerrain(scene, width, height, portrait ? 4 : 3);
+    const terrain = retainGroundedNightTerrain(scene, width, height, portrait ? 14 : 10);
     await write(`${layers}/home-meridian-night-mattes.webp`, terrain, 4);
     return terrain;
   };
@@ -103,7 +103,7 @@ async function paintStaticEclipse(paint, sky, backing, scene, width, height, sea
     const v = (j + .5) / height, p = j * width + i, a = p * 4, s = p * 3;
     const x = ((i + .5) / width - cx) / rx, y = (v - cy - MERIDIAN_ECLIPSE_RISE) / ry;
     const r = Math.hypot(x, y);
-    if (r > (day ? 1.16 : 1.005)) continue;
+    if (r > (day ? 1.16 : MERIDIAN_NIGHT_LIMB_END)) continue;
     const clear = meridianEclipseSkyWeight(scene[a + 2] / 255, day) * (1 - (backing[a + 3] - 128) / 127);
     if (clear <= 0) continue;
     const radial = Math.max(.02, r);
@@ -116,10 +116,11 @@ async function paintStaticEclipse(paint, sky, backing, scene, width, height, sea
     const surface = meridianGlobeSurface(x, y);
     const pigment = sampleAtlas(texture, info, surface.u, surface.v);
     const tone = day ? meridianDayGlobeTone(pigment, surface) : 1;
+    const air = day ? 0 : meridianNightLimbWeight(r, body, x / radial, y / radial);
     for (let c = 0; c < 3; c++) {
       const stone = pigment[c] * tone, ground = day ? paperLinear[sky[s + c]] : paperLinear[backing[a + c]];
       const lit = day ? mix(mix(ground, stone, body), DAY_GOLD[c], gold) + DAY_HALO[c] * halo
-        : mix(ground, stone, body);
+        : mix(ground, stone, body) + meridianNightLimbLight(ground, stone, c) * air;
       output[s + c] = paperSrgb(unit(paperLinear[paint[s + c]] + (lit - ground) * clear));
     }
   }

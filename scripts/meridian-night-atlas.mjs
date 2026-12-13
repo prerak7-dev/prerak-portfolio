@@ -3,7 +3,7 @@ const cosine = t => .5 - .5 * Math.cos(Math.PI * t);
 
 // Trim the generated projection borders. Overlap actual painted columns to
 // form a periodic image rather than stretching a single edge into a band.
-export function prepareNightAtlas(data, { width, height }) {
+export function preparePeriodicGlobeAtlas(data, { width, height }) {
   if (width !== height * 2 || data.length !== width * height * 3) throw new Error('Expected a native 2:1 RGB painting');
   const border = Math.round(width * .012);
   const overlap = 2 * Math.round((width - 2 * border) * .05);
@@ -71,7 +71,7 @@ export function retainGroundedNightTerrain(scene, width, height, fringe = 3) {
   const result = Buffer.from(scene);
   for (let p = 0; p < pixels; p++) {
     if (!range[p]) result[p * 4 + 2] = 0;
-    else if (range[p] > 1) result[p * 4 + 2] = blend(0, scene[p * 4 + 2], (limit + 1 - range[p]) / limit);
+    else if (range[p] > 1) result[p * 4 + 2] = blend(0, scene[p * 4 + 2], 1 - cosine((range[p] - 1) / limit));
   }
   return result;
 }

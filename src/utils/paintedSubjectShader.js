@@ -1,4 +1,5 @@
 import { MAX_PAINTED_SUBJECTS } from '../data/paintedSubjects.js';
+import { MERIDIAN_GLOBE_GLSL } from '../data/meridianGlobe.js';
 import { MAX_DISCOVERIES } from './scenicDiscoveries.js';
 
 export const PAINTED_BACKDROP_CLIP_GLSL = `
@@ -10,6 +11,7 @@ export const PAINTED_BACKDROP_CLIP_GLSL = `
 
 export const PAINTED_SUBJECT_GLSL = `
   ${PAINTED_BACKDROP_CLIP_GLSL}
+  ${MERIDIAN_GLOBE_GLSL}
   uniform vec4 uOutgoingActorRegions[${MAX_PAINTED_SUBJECTS}];
   uniform vec4 uIncomingActorRegions[${MAX_PAINTED_SUBJECTS}];
   uniform vec4 uOutgoingActorMotion[${MAX_PAINTED_SUBJECTS}];
@@ -36,7 +38,16 @@ export const PAINTED_SUBJECT_GLSL = `
     return smoothstep(0., .012, min(min(point.x, 1. - point.x), min(point.y, 1. - point.y)));
   }
 
-  vec4 animatePainting(sampler2D painting, vec2 point, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float coverage) {
+  vec3 paintedSolarSurface(sampler2D atlas, vec2 local, float phase, float body) {
+    vec3 sphere = meridianGlobeNormal(local, length(local));
+    vec3 pigment = texture2D(atlas, meridianGlobeUv(sphere, phase + body * 2.11)).rgb;
+    // The hot face turns under a camera-fixed highlight; the shoreline and
+    // the painted corona remain in the original scene, not on the sphere.
+    float relief = smoothstep(-.43, .92, dot(sphere, vec3(-.32, .41, .85)));
+    return pigment * (.86 + .15 * relief);
+  }
+
+  vec4 animatePainting(sampler2D painting, sampler2D solarAtlas, vec2 point, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float coverage) {
     vec4 original = readPainting(painting, point);
     vec4 result = original;
     coverage = 0.;
@@ -117,16 +128,12 @@ export const PAINTED_SUBJECT_GLSL = `
         float valid = validA + validB;
         paint = (readPainting(painting, sourceA) * validA + readPainting(painting, sourceB) * validB) / max(valid, .00001);
         weight *= valid;
-      } else if (motion.x < 1.5 || motion.x > 5.5) {
-        vec2 turned = rotatePaint(local, phase);
-        if (motion.x > 5.5) {
-          // The lower sun is hidden by water. Reconstruct that unseen pigment
-          // from the visible face, and keep the real foreground and rim fixed.
-          turned.y = -abs(turned.y);
-          float warmth = (original.r + original.g - 2. * original.b) / max(.1, original.r + original.g + original.b);
-          weight *= smoothstep(.035, .11, warmth);
-        }
-        paint = readPainting(painting, region.xy + turned * region.zw);
+      } else if (motion.x > 5.5) {
+        float warmth = (original.r + original.g - 2. * original.b) / max(.1, original.r + original.g + original.b);
+        weight *= smoothstep(.030, .105, warmth);
+        paint = vec4(paintedSolarSurface(solarAtlas, local, phase, float(i)), original.a);
+      } else if (motion.x < 1.5) {
+        paint = readPainting(painting, region.xy + rotatePaint(local, phase) * region.zw);
       } else {
         vec2 shift;
         if (motion.x < 2.5) {
