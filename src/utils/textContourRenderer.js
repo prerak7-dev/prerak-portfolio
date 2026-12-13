@@ -146,10 +146,11 @@ export function createTextContourRenderer() {
       functions[0].setAttribute('intercept', 7 * incomingFront + .5);
       functions[1].setAttribute('intercept', 1 - intercept);
     },
-    mask(rect, direction = 'incoming', scaleX = 1, scaleY = 1, channel = 'default', follow = channel === 'live-art') {
+    mask(rect, direction = 'incoming', scaleX = 1, scaleY = 1, channel = 'default', follow = channel === 'live-art', padding = 4) {
       channelFunctions(channel);
       const id = `${prefix}-mask-${++maskIndex}`;
-      const mask = svgElement('mask', { id, maskUnits: 'userSpaceOnUse', x: -4, y: -4, width: rect.width / scaleX + 8, height: rect.height / scaleY + 8, 'mask-type': 'alpha' }, defs);
+      const bounds = { x: -padding, y: -padding, width: rect.width / scaleX + 2 * padding, height: rect.height / scaleY + 2 * padding };
+      const mask = svgElement('mask', { id, maskUnits: 'userSpaceOnUse', ...bounds, 'mask-type': 'alpha' }, defs);
       const width = viewport.width / scaleX;
       const height = viewport.height / scaleY;
       const pattern = svgElement('pattern', { id: `${id}-field`, patternUnits: 'userSpaceOnUse', x: -rect.left / scaleX, y: -rect.top / scaleY, width, height }, defs);
@@ -158,7 +159,7 @@ export function createTextContourRenderer() {
         width, height,
         preserveAspectRatio: 'none',
       }, pattern);
-      svgElement('rect', { x: -4, y: -4, width: rect.width / scaleX + 8, height: rect.height / scaleY + 8, fill: `url(#${id}-field)`, filter: `url(#${prefix}-${channel}-${direction}-filter)` }, mask);
+      svgElement('rect', { ...bounds, fill: `url(#${id}-field)`, filter: `url(#${prefix}-${channel}-${direction}-filter)` }, mask);
       const url = `url("#${id}")`;
       if (follow) liveMasks.set(url, { pattern, image, scaleX, scaleY });
       return url;

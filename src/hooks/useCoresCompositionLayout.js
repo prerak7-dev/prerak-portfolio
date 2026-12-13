@@ -30,6 +30,10 @@ export function useCoresCompositionLayout(ref, isActive) {
     const header = document.querySelector('.archive-header');
     const rail = document.querySelector('.chapter-rail');
     const lore = document.querySelector('.spatial-lore-guide');
+    const desktop = matchMedia('(min-width: 1024px) and (min-height: 551px) and (pointer: fine)');
+    let layout;
+    let needsLayout = true;
+    let wasMoving = false;
     let contentTop;
     let headingHeight;
     let introMetrics;
@@ -60,31 +64,20 @@ export function useCoresCompositionLayout(ref, isActive) {
     };
     const place = (element, area) => Object.entries(area).forEach(([key, value]) =>
       setCachedStyleProperty(element, `--core-${key}`, `${value.toFixed(2)}px`));
-    const measure = frame => {
+    const position = () => {
       const fallback = getSceneCoverProjection(innerWidth, innerHeight, getSceneAspectRatio(portrait));
       // The old bitmap can remain decoded while the new orientation loads.
       const registered = image?.naturalWidth && (image.naturalWidth < image.naturalHeight) === portrait;
       const projection = registered ? readSceneImageProjection(image, fallback, innerWidth) : fallback;
-      const layout = getCoresCompositionLayout(projection, innerWidth, innerHeight, {
+      layout = getCoresCompositionLayout(projection, innerWidth, innerHeight, {
         portrait, contentTop, headingHeight, introMetrics, atlasProjection: fallback,
-        desktop: matchMedia('(min-width: 1024px) and (min-height: 551px) and (pointer: fine)').matches && !portrait,
+        desktop: desktop.matches && !portrait,
       });
-      node.dataset.short = String(layout.short);
-      node.dataset.portrait = String(portrait);
+      if (node.dataset.short !== String(layout.short)) node.dataset.short = String(layout.short);
+      if (node.dataset.portrait !== String(portrait)) node.dataset.portrait = String(portrait);
       layout.anchors.forEach((anchor, index) => place(labels[index], { ...anchor, ...layout.sunFaces[index] }));
       layout.engravings.forEach((engraving, index) => place(engravings[index], engraving));
-      motionClock.current += frame?.delta ?? 0;
-      const motion = { short: layout.short, portrait,
-        reducedMotion: frame?.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches };
-      layout.satellites.forEach((anchor, index) => {
-        const moon = satellites[index];
-        place(moon, anchor);
-        const { x, y, turn } = coreSatellitePose(index, motionClock.current, motion);
-        setCachedStyleProperty(moon, '--moon-bob-x', `${x.toFixed(2)}px`);
-        setCachedStyleProperty(moon, '--moon-bob-y', `${y.toFixed(2)}px`);
-        setCachedStyleProperty(moon, '--moon-turn', `${turn.toFixed(2)}deg`);
-      });
-      if (!atlas.hasAttribute('data-atlas-ready')) atlas.setAttribute('data-atlas-ready', '');
+      layout.satellites.forEach((anchor, index) => place(satellites[index], anchor));
       place(heading, layout.heading);
       place(detail, layout.detail);
       place(footer, layout.footer);
@@ -92,10 +85,28 @@ export function useCoresCompositionLayout(ref, isActive) {
       setCachedStyleProperty(viewport, '--core-lore-bottom', `${((loreBottom - layout.anchors[2].top + 24) / loreScale).toFixed(2)}px`);
       setCachedStyleProperty(viewport, '--core-lore-height', `${(Math.max(60, layout.anchors[2].top - contentTop - 40) / loreScale).toFixed(2)}px`);
     };
-    readChrome();
+    const measure = frame => {
+      const moving = !viewport.classList.contains('chapter-settled');
+      if (needsLayout || moving || wasMoving) {
+        if (needsLayout || (wasMoving && !moving)) readChrome();
+        position();
+        needsLayout = false;
+      }
+      wasMoving = moving;
+      motionClock.current += frame?.delta ?? 0;
+      const motion = { short: layout.short, portrait,
+        reducedMotion: frame?.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches };
+      satellites.forEach((moon, index) => {
+        const { x, y, turn } = coreSatellitePose(index, motionClock.current, motion);
+        setCachedStyleProperty(moon, '--moon-bob-x', `${x.toFixed(2)}px`);
+        setCachedStyleProperty(moon, '--moon-bob-y', `${y.toFixed(2)}px`);
+        setCachedStyleProperty(moon, '--moon-turn', `${turn.toFixed(2)}deg`);
+      });
+      if (!atlas.hasAttribute('data-atlas-ready')) atlas.setAttribute('data-atlas-ready', '');
+    };
     measure();
     const animation = createTracerAnimation(measure);
-    const resize = () => { readChrome(); animation.invalidate(); };
+    const resize = () => { needsLayout = true; animation.invalidate(); };
     const observer = new ResizeObserver(resize);
     observer.observe(heading);
     if (header) observer.observe(header);

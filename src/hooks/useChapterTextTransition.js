@@ -6,7 +6,7 @@ import { getTracerSceneField } from '../data/tracerSceneFields.js';
 import { loadCinematicGeometryField } from '../utils/cinematicGeometryField.js';
 import { preloadImageUrl } from '../utils/preloadAssets.js';
 import { createTextContourRenderer } from '../utils/textContourRenderer.js';
-import { findTextTargets } from '../utils/textTargets.js';
+import { contourOverhang, findTextTargets } from '../utils/textTargets.js';
 import { claimTextMask, releaseTextMask } from '../utils/textMaskOwnership.js';
 import { beginTracerContourTransition, maskTracerContourTransition, finishTracerContourTransition } from '../utils/tracerContourTransition.js';
 import { homeTextChoreography, TEXT_ENTRY_MS } from '../utils/textChoreography.js';
@@ -143,7 +143,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           const height = node.offsetHeight || node.clientHeight || rect.height;
           if (!width || !height) continue;
           if (!saved.has(node)) {
-            const mask = renderer.mask(rect, captionDirection, rect.width / width, rect.height / height, channel, true);
+            const mask = renderer.mask(rect, captionDirection, rect.width / width, rect.height / height, channel, true, Math.max(4, contourOverhang(node)));
             saved.set(node, mask);
             node.dataset.chapterTextMask = 'true';
             claimTextMask(node, maskOwner, mask);
@@ -186,7 +186,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         const channel = node === identity ? 'identity' : !homeEntry ? 'default'
           : node.closest('.intro-role-orbit, .intro-actions') ? 'role'
             : node.closest('.intro-manifesto, .intro-gate-entry, .lore-parchment') ? 'motto' : 'default';
-        const mask = renderer.mask(rect, exiting ? 'outgoing' : 'incoming', sx, sy, channel, node.hasAttribute('data-home-scene-anchor'));
+        const mask = renderer.mask(rect, exiting ? 'outgoing' : 'incoming', sx, sy, channel,
+          node.hasAttribute('data-home-scene-anchor'), Math.max(4, contourOverhang(node)));
         saved.set(node, mask);
         claimTextMask(node, maskOwner, mask);
       }

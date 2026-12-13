@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react';
 import { getSceneCoverProjection } from '../data/cinematicViewport.js';
 import { flushSync } from 'react-dom';
 import { TEXT_DISPLAY_SELECTOR } from '../data/textMaterials.js';
-import { findTextTargets } from '../utils/textTargets.js';
+import { contourOverhang, findTextTargets } from '../utils/textTargets.js';
 import { claimTextMask, releaseTextMask } from '../utils/textMaskOwnership.js';
 import { getTracerSceneField } from '../data/tracerSceneFields.js';
 import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
@@ -32,11 +32,11 @@ function layoutBox(node) {
   return { width: size('width'), height: size('height') };
 }
 
-function visibleBounds(node, root) {
+function visibleBounds(node, root, padding = 0) {
   if (!node.getClientRects().length) return null;
   const visual = node.matches('[data-contour-visual], [data-live-contour-art]');
   const rect = node.getBoundingClientRect();
-  const bounds = { left: Math.max(0, rect.left), top: Math.max(0, rect.top), right: Math.min(innerWidth, rect.right), bottom: Math.min(innerHeight, rect.bottom) };
+  const bounds = { left: Math.max(0, rect.left - padding), top: Math.max(0, rect.top - padding), right: Math.min(innerWidth, rect.right + padding), bottom: Math.min(innerHeight, rect.bottom + padding) };
   for (let parent = node; parent && parent !== root; parent = parent.parentElement) {
     const style = getComputedStyle(parent);
     if (style.visibility === 'hidden' || Number(style.opacity) < .02 || (!visual && parent.getAttribute('aria-hidden') === 'true')) return null;
@@ -87,6 +87,7 @@ export function useTextMaterials(ref) {
     let localChange = null;
     let loading = false;
     let mistProgress = 0;
+    let inPlaceMask;
     const pendingChanges = new Map();
     const ghosts = new Map();
     const savedMasks = new Map();
@@ -104,12 +105,12 @@ export function useTextMaterials(ref) {
         const material = node.matches(TEXT_DISPLAY_SELECTOR) ? 'display-ink' : 'ink';
         if (node.dataset.textMaterial !== material) node.dataset.textMaterial = material;
       });
-      if (transition?.active && renderer && (layer || localPhase)) applyLiveMask();
+      if (transition?.active && renderer && (layer || (localPhase && !localChange?.inPlace))) applyLiveMask();
     };
     const scheduleScan = () => { if (!disposed && !scanFrame) scanFrame = requestAnimationFrame(scan); };
     scan();
     const observer = new MutationObserver(records => {
-      if (localPhase) scan();
+      if (localPhase && !localChange?.inPlace) scan();
       else if (records.some(record => record.type !== 'attributes' || record.target.matches('.archive-scene, .lore-parchment, .spatial-lore-guide, .contour-content'))) scheduleScan();
       runNextChange();
     });
@@ -117,7 +118,15 @@ export function useTextMaterials(ref) {
     const appearanceObserver = new MutationObserver(scheduleScan);
     appearanceObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
 
+    const clearInPlaceMask = () => {
+      if (!inPlaceMask) return;
+      const { node, mask } = inPlaceMask;
+      releaseTextMask(node, maskOwner);
+      renderer?.releaseMask(mask);
+      inPlaceMask = undefined;
+    };
     const restore = () => {
+      clearInPlaceMask();
       finishTracerContourTransition(root, maskOwner);
       layer?.remove(); layer = null;
       savedMasks.forEach((_, node) => releaseTextMask(node, maskOwner));
@@ -145,7 +154,7 @@ export function useTextMaterials(ref) {
         if (node.closest('[data-chapter-text-mask]')) continue;
         if (!withinScope(node, localScope)) continue;
         if (transition.kind === 'chapter' && node.closest('.chapter-rail')) continue;
-        const bounds = visibleBounds(node, root);
+        const bounds = visibleBounds(node, root, contourOverhang(node));
         if (!bounds) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
@@ -153,7 +162,7 @@ export function useTextMaterials(ref) {
         freezeAppearance(node, clone);
         const wrapper = document.createElement('div');
         wrapper.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;`;
-        wrapper.style.clipPath = `inset(${Math.max(0, bounds.top - rect.top)}px ${Math.max(0, rect.right - bounds.right)}px ${Math.max(0, rect.bottom - bounds.bottom)}px ${Math.max(0, bounds.left - rect.left)}px)`;
+        wrapper.style.clipPath = `inset(${bounds.top - rect.top}px ${rect.right - bounds.right}px ${rect.bottom - bounds.bottom}px ${bounds.left - rect.left}px)`;
         const { width, height } = layoutBox(node);
         const overrides = { position: 'absolute', inset: '0 auto auto 0', margin: '0', 'box-sizing': 'border-box', width: `${width + .02}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', scale: 'none', translate: 'none', rotate: 'none', transform: `scale(${rect.width / width},${rect.height / height})`, 'transform-origin': '0 0', 'mask-image': 'none' };
         for (const [key, value] of Object.entries(overrides)) clone.style.setProperty(key, value, 'important');
@@ -202,7 +211,7 @@ export function useTextMaterials(ref) {
         const sy = rect.height / (height || rect.height);
         node.closest('.contour-focus')?.setAttribute('data-contour-revealed', 'true');
         const mask = localPhase === 'exiting' ? 'linear-gradient(transparent, transparent)'
-          : renderer.mask(rect, 'incoming', sx, sy, 'default', follows);
+          : renderer.mask(rect, 'incoming', sx, sy, 'default', follows, Math.max(4, contourOverhang(node)));
         savedMasks.set(node, follows ? { mask, width, height } : null);
         claimTextMask(node, maskOwner, mask);
       }
@@ -275,6 +284,57 @@ export function useTextMaterials(ref) {
         restore(); renderer?.dispose(); renderer = null;
       }
     });
+    const runInPlace = (change, request, complete) => {
+      const node = change.selector;
+      let progress = node.hasChildNodes() ? 1 : 0;
+      let last = performance.now();
+      const bind = () => {
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const { width, height } = layoutBox(node);
+        // The mist extends past the text box and should dissolve with the copy.
+        const mask = renderer.mask(rect, 'incoming', rect.width / (width || rect.width), rect.height / (height || rect.height), 'default', false, 90);
+        inPlaceMask = { node, mask };
+        claimTextMask(node, maskOwner, mask);
+      };
+      const phase = value => {
+        if (localPhase === value) return;
+        localPhase = value;
+        root.dataset.textContentPhase = value;
+      };
+      const commit = () => {
+        renderer.draw(0);
+        clearInPlaceMask();
+        flushSync(change.update);
+        change.updated = true;
+        root.dispatchEvent(new Event('contour-reading-refresh'));
+        if (!node.hasChildNodes()) return false;
+        bind();
+        phase('entering');
+        return true;
+      };
+      if (progress) {
+        renderer.draw(progress);
+        bind();
+        phase('exiting');
+      } else if (!commit()) { complete(); return; }
+      const tick = now => {
+        if (disposed || request !== localRequest) return;
+        const delta = Math.max(0, Math.min(64, now - last));
+        last = now;
+        // Retarget the same field in either direction; never finish revealing
+        // a reading the visitor has already moved away from.
+        const changing = change.shouldUpdate();
+        phase(changing ? 'exiting' : 'entering');
+        progress = Math.max(0, Math.min(1, progress + delta * (changing ? -1 / 420 : 1 / TEXT_CONTENT_ENTRY_MS)));
+        if (changing && progress === 0) {
+          if (!commit()) { complete(); return; }
+        } else if (!changing && progress === 1) { complete(); return; }
+        renderer.draw(progress);
+        localFrame = requestAnimationFrame(tick);
+      };
+      localFrame = requestAnimationFrame(tick);
+    };
     async function runNextChange() {
       if (disposed || loading || transition?.active || !pendingChanges.size || root.dataset.chapterCopyPhase !== 'idle') return;
       const change = pendingChanges.values().next().value;
@@ -302,6 +362,12 @@ export function useTextMaterials(ref) {
         loading = false;
         transition = { active: true, kind: 'content', fromTheme: theme, sceneIndex, geometryImage: resource.image, progress: 0 };
         localScope = change.selector;
+        if (change.inPlace) {
+          restore(); renderer ??= createTextContourRenderer();
+          configure(transition);
+          runInPlace(change, request, complete);
+          return;
+        }
         localPhase = 'exiting';
         restore(); scan(); renderer ??= createTextContourRenderer();
         configure(transition); snapshot(); applyLiveMask(); paint(transition);

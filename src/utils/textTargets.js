@@ -1,5 +1,7 @@
 import { TEXT_TARGET_SELECTOR } from '../data/textMaterials.js';
 
+export const contourOverhang = node => Number(node.closest('[data-contour-overhang]')?.dataset.contourOverhang) || 0;
+
 export function findTextTargets(root) {
   const candidates = [...root.querySelectorAll(TEXT_TARGET_SELECTOR)].filter(node =>
     node.textContent.trim() && !node.matches('.theme-switcher button, .lore-toggle')

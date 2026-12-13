@@ -60,17 +60,22 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
   const [introPage, setIntroPage] = useState(0);
   const [selected, setSelected] = useState(null);
   const desired = useRef(null);
-  const latest = useRef({ selected, isActive });
-  latest.current = { selected, isActive, onSoundFocus };
+  const pendingLeave = useRef(0);
+  const latest = useRef({ selected, introPage, isActive });
+  latest.current = { selected, introPage, isActive, onSoundFocus };
   useCoresCompositionLayout(ref, isActive);
   useEffect(() => {
     if (!isActive) { desired.current = null; setSelected(null); desiredIntro.current = 0; setIntroPage(0); }
   }, [isActive]);
   const pageIntro = step => {
     desiredIntro.current = Math.max(0, Math.min(abbreviatedIntro.length - 1, desiredIntro.current + step));
-    changeTextContent(() => setIntroPage(desiredIntro.current), introCopyRef.current, { key: 'cores-intro' });
+    changeTextContent(() => setIntroPage(desiredIntro.current), introCopyRef.current, {
+      key: 'cores-intro', inPlace: true,
+      shouldUpdate: () => latest.current.isActive && latest.current.introPage !== desiredIntro.current,
+    });
   };
   const select = useCallback((index, target) => {
+    clearTimeout(pendingLeave.current);
     if (!latest.current.isActive) return;
     if (latest.current.onSoundFocus) {
       const label = coreReadings[index]?.name;
@@ -80,12 +85,15 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
     if (desired.current === index) return;
     desired.current = index;
     changeTextContent(() => setSelected(desired.current), detailRef.current, {
-      key: 'cores-detail',
+      key: 'cores-detail', inPlace: true,
       shouldUpdate: () => latest.current.isActive && latest.current.selected !== desired.current,
     });
   }, []);
   const leave = event => {
-    if (isHoverPointer(event) && !isCoreTarget(event.relatedTarget)) select(null);
+    if (isHoverPointer(event) && !isCoreTarget(event.relatedTarget)) {
+      clearTimeout(pendingLeave.current);
+      pendingLeave.current = window.setTimeout(() => select(null), 110);
+    }
   };
   const blur = event => {
     if (!isCoreTarget(event.relatedTarget) && !event.currentTarget.matches(':hover')) select(null);
@@ -99,12 +107,13 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
     window.addEventListener('keydown', dismiss);
     document.addEventListener('click', outside, true);
     return () => {
+      clearTimeout(pendingLeave.current);
       window.removeEventListener('keydown', dismiss);
       document.removeEventListener('click', outside, true);
     };
   }, [isActive, select]);
   const reading = coreReadings[selected];
-  return <div ref={ref} data-lenis-prevent className={`contour-content contour-cores ${isActive ? 'is-present' : ''}`}>
+  return <div ref={ref} data-lenis-prevent data-contour-overhang="24" className={`contour-content contour-cores ${isActive ? 'is-present' : ''}`}>
     <header className="cores-chapter-heading core-ink-wash">
       <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
       <div className="cores-heading-line">
