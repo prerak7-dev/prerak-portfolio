@@ -14,6 +14,7 @@ const output = 'tmp/wallpaper-motion';
 const landscapesOnly = process.argv.includes('--landscapes-only');
 const liveMotion = process.argv.includes('--live-motion');
 const checkGlobe = process.argv.includes('--globe');
+const checkTurntable = process.argv.includes('--turntable');
 const chapters = process.argv.find(value => value.startsWith('--chapters='))?.slice(11).split(',');
 await mkdir(output, { recursive: true });
 const server = await chromium.launchServer({
@@ -89,6 +90,24 @@ async function checkAxialRotation(page, label) {
   assert(surfacePixels > 500 && skyPixels > 100, `${label}: both the surface and atmosphere must be visible`);
   assert(surface / surfacePixels > 1.4 && sky / skyPixels < .18, `${label}: material must turn independently of the fixed atmosphere`);
   console.log(`${label}: axial turn changed surface ${ (surface / surfacePixels).toFixed(2) } / 255; atmosphere ${ (sky / skyPixels).toFixed(2) } / 255`);
+}
+
+async function captureNightTurntable(page, label) {
+  const { turntable } = await page.evaluate(() => new Promise(resolve => {
+    window.captureWallpaper = resolve;
+    window.captureTurntable = true;
+  }));
+  const read = data => Buffer.from(data.split(',')[1], 'base64');
+  const [start, end] = await Promise.all([turntable[0], turntable.at(-1)].map(data => sharp(read(data)).raw().toBuffer()));
+  const error = start.reduce((sum, value, i) => sum + Math.abs(value - end[i]), 0) / start.length;
+  assert(error < .1, `${label}: the full rotation did not close cleanly (${error.toFixed(3)})`);
+  const tiles = await Promise.all(turntable.slice(0, -1).map(async (frame, i) => ({
+    input: await sharp(read(frame)).resize(320, 200).png().toBuffer(),
+    left: (i % 4) * 320, top: Math.floor(i / 4) * 200,
+  })));
+  await sharp({ create: { width: 1280, height: 400, channels: 3, background: '#121214' } })
+    .composite(tiles).jpeg({ quality: 92 }).toFile(`${output}/${label}-night-turntable.jpg`);
+  console.log(`${label}: full rotation closed with ${error.toFixed(3)} / 255 mean RGB error`);
 }
 
 try {
@@ -191,6 +210,19 @@ try {
               gl.uniform1f(angle, turn);
               delete window.captureAxialTurn;
             }
+            let turntable;
+            if (window.captureTurntable) {
+              const angle = gl.getUniformLocation(program, 'uEclipseTurn');
+              const currentTurn = gl.getUniform(program, angle);
+              turntable = Array.from({ length: 9 }, (_, i) => {
+                gl.uniform1f(angle, i * Math.PI / 4);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                draw(...params);
+                return this.toDataURL();
+              });
+              gl.uniform1f(angle, currentTurn);
+              delete window.captureTurntable;
+            }
             gl.uniform2f(loc, x, y);
             gl.clear(gl.COLOR_BUFFER_BIT);
             draw(...params);
@@ -207,7 +239,7 @@ try {
               draw(...params);
               delete window.captureActorTurn;
             }
-            window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned, gate, anchors, axial,
+            window.captureWallpaper({ active, neutral, projection, viewport, probe, base, turned, gate, anchors, axial, turntable,
               moon: window.wallpaperMoon, rise: anchors?.rise });
             delete window.captureWallpaper;
           }
@@ -248,6 +280,7 @@ try {
           const mode = await appearance.getAttribute('aria-checked') === 'true' ? 'light' : 'dark';
           await checkPoseContinuity(page, `${label} ${season} ${mode}`);
           if (checkGlobe) await checkAxialRotation(page, `${label} ${season} ${mode}`);
+          if (checkTurntable && mode === 'dark') await captureNightTurntable(page, `${label}-${season.toLowerCase()}`);
           if (process.argv.includes('--snapshots')) {
             await page.screenshot({ path: `${output}/${label}-${season.toLowerCase()}-${mode}.png` });
           }

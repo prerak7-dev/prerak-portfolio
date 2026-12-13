@@ -4,11 +4,15 @@ import path from 'node:path';
 import { SEASONS } from '../src/data/themeAppearance.js';
 import { meridianEclipseAsset } from '../src/data/meridianHome.js';
 import { paperLinear, paperSrgb } from './wallpaper-register-plates.mjs';
+import { prepareNightAtlas } from './meridian-night-atlas.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const sharp = require('sharp');
 const source = process.argv[2];
-if (!source) throw new Error('Usage: node scripts/prepare-meridian-globes.mjs <directory of seasonal PNG atlases>');
+const appearance = process.argv.find(arg => arg.startsWith('--appearance='))?.slice(13);
+if (!source || (appearance && !['dark', 'light'].includes(appearance))) {
+  throw new Error('Usage: node scripts/prepare-meridian-globes.mjs <directory of seasonal PNG atlases> [--appearance=dark|light]');
+}
 const rgb = input => input.toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
 const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
@@ -68,12 +72,17 @@ async function readAtlas(season, mode) {
   const input = sharp(path.join(source, `${season}-${mode}.png`));
   const { width, height } = await input.metadata();
   if (width !== height * 2) throw new Error(`${season}-${mode}: expected a native 2:1 painting`);
-  return closeGlobe(await rgb(input));
+  const paint = await rgb(input);
+  return mode === 'dark' ? prepareNightAtlas(paint.data, paint.info) : closeGlobe(paint);
 }
 
 for (const season of SEASONS) {
-  const night = await readAtlas(season, 'dark');
-  await writeAtlas(season, false, night.data, night.info);
+  if (appearance !== 'light') {
+    const night = await readAtlas(season, 'dark');
+    await writeAtlas(season, false, night.data, night.info);
+    console.log(`${season}/dark: ${night.info.width}x${night.info.height} periodic atlas`);
+  }
+  if (appearance === 'dark') continue;
   const paint = await readAtlas(season, 'light');
   const originalStock = paperStock(paint, [0, 0, 1, 1], [.84, .96]);
   for (const portrait of [false, true]) {

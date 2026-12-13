@@ -6,6 +6,7 @@ import { meridianGlobeSurface, meridianDayGlobeTone } from '../src/data/meridian
 import { paperLinear, paperSrgb, registerWallpaperPlates } from './wallpaper-register-plates.mjs';
 import { rebuildMeridianLayers, removeGateAfterimage } from './meridian-layer-rebuild.mjs';
 import { restoreMountainBehindGate } from './meridian-mountain-repair.mjs';
+import { retainGroundedNightTerrain } from './meridian-night-atlas.mjs';
 
 const require = createRequire(process.env.IMAGE_TOOLS_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const sharp = require('sharp');
@@ -43,12 +44,18 @@ async function build(season, mode, portrait) {
   };
   const write = async (file, buffer, channels, lossless = true) => writeFile(file,
     await sharp(buffer, { raw: { width, height, channels } }).webp({ lossless, quality: 97, effort: 4 }).toBuffer());
+  const globeTerrain = async scene => {
+    if (mode === 'light') return scene;
+    const terrain = retainGroundedNightTerrain(scene, width, height, portrait ? 4 : 3);
+    await write(`${layers}/home-meridian-night-mattes.webp`, terrain, 4);
+    return terrain;
+  };
   if (eclipseOnly) {
     const [paint, sky, backing, scene] = await Promise.all([
       read(`${layers}/home-meridian-without-eclipse.webp`, 3), read(`${layers}/home-meridian-clean-sky.webp`, 3),
       read(`${layers}/home-meridian-rear-plate.webp`, 4), read(`${layers}/home-meridian-scene-mattes.webp`, 4),
     ]);
-    const flat = await paintStaticEclipse(paint, sky, backing, scene, width, height, season, mode, portrait);
+    const flat = await paintStaticEclipse(paint, sky, backing, await globeTerrain(scene), width, height, season, mode, portrait);
     await write(`${art}/home-meridian.webp`, flat, 3, false);
     console.log(`${key} (eclipse only)`);
     return;
@@ -70,7 +77,7 @@ async function build(season, mode, portrait) {
   const { sky } = await rebuildMeridianLayers({ sharp, paint, rear, restored, sourceSky, scene, shore, geometry,
     width, height, portrait, day: mode === 'light' });
   const { backing, skyBacking } = registerWallpaperPlates({ paint, rear, scene, shore, sky });
-  const flat = await paintStaticEclipse(paint, skyBacking, backing, scene, width, height, season, mode, portrait);
+  const flat = await paintStaticEclipse(paint, skyBacking, backing, await globeTerrain(scene), width, height, season, mode, portrait);
   await mkdir(`${art}/geometry`, { recursive: true });
   await Promise.all([
     write(`${art}/home-meridian.webp`, flat, 3, false),

@@ -8,9 +8,10 @@ const entry = (key, scene) => {
   const fullPlate = home || scene === 'systems';
   const appearance = key.replace('/portrait', '').replace('/light', '-light').replace('/dark', '');
   const paper = `cinematic/wallpaper-v3/${key}/${scene}`;
+  const nightHome = scene === 'home-meridian' && key.split('/')[1] === 'dark';
   return Object.freeze({
     matte: `${paper}-shore-mattes.webp`,
-    sceneMatte: `${paper}-scene-mattes.webp`,
+    sceneMatte: `${paper}-${nightHome ? 'night' : 'scene'}-mattes.webp`,
     ...(fullPlate ? { backing: `${paper}-rear-plate.webp` } : { delta: `${paper}-paper-delta.webp` }),
     ...(home ? { sky: `${paper}-clean-sky.webp` } : {}),
     ...(scene === 'home-meridian' ? {
