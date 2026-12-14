@@ -5,9 +5,10 @@
     "ghcr.io/devcontainers/features/docker-in-docker:4": {}
   },
   "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
-  "postStartCommand": "bash .devcontainer/aegis-demo/start.sh",
+  "postAttachCommand": "bash .devcontainer/aegis-demo/start.sh",
+  "forwardPorts": [8501],
   "portsAttributes": {
-    "8501": { "label": "Aegis live dashboard", "onAutoForward": "openBrowser" }
+    "8501": { "label": "Aegis live dashboard", "onAutoForward": "openPreview" }
   },
   "otherPortsAttributes": { "onAutoForward": "ignore" },
   "customizations": {

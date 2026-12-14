@@ -43,6 +43,18 @@ AEGIS_DEMO_PASSWORD="$(<"$state_dir/password")"
 compose=(docker compose --project-name aegis-portfolio-demo
   --file "$source_dir/docker-compose.yml" --file "$demo_dir/compose.yml")
 
+retry() {
+  local attempts="$1" delay="$2"
+  shift 2
+  until "$@"; do
+    if (( --attempts == 0 )); then return 1; fi
+    sleep "$delay"
+  done
+}
+
+phase="waiting for the Docker engine"
+retry 30 2 timeout 5s docker info --format '{{.ServerVersion}}' >/dev/null
+
 if [[ "$mode" == stop ]]; then
   phase="stopping containers"
   "${compose[@]}" down --remove-orphans
@@ -51,12 +63,18 @@ fi
 
 phase="starting the telemetry pipeline"
 printf '\nStarting the private Aegis stack. First launch downloads the Docker images.\n'
-"${compose[@]}" up --detach --build --wait --wait-timeout 150 redpanda clickhouse collector processor
+retry 2 3 "${compose[@]}" up --detach --build --wait --wait-timeout 180 redpanda clickhouse collector processor
+
+query() {
+  "${compose[@]}" exec -T clickhouse sh -c \
+    'clickhouse-client --password "$CLICKHOUSE_PASSWORD" --param_since="$1" --query "$2"' sh "$@"
+}
 
 counts() {
-  "${compose[@]}" exec -T clickhouse sh -c \
-    'clickhouse-client --password "$CLICKHOUSE_PASSWORD" --query "$1"' sh \
-    "SELECT (SELECT count() FROM aegis_telemetry.agg_zone_30s WHERE build_version = 'portfolio-baseline' AND window_end > now() - INTERVAL 15 MINUTE), (SELECT count() FROM aegis_telemetry.incidents WHERE build_version = 'portfolio-meltdown' AND detected_at > now() - INTERVAL 15 MINUTE) FORMAT TSV"
+  query "$1" "SELECT
+    (SELECT count() FROM aegis_telemetry.agg_zone_30s WHERE build_version = 'portfolio-baseline' AND window_end > toDateTime({since:UInt32})),
+    (SELECT count() FROM aegis_telemetry.incidents WHERE build_version = 'portfolio-meltdown' AND detected_at >= toDateTime({since:UInt32}))
+    FORMAT TSV"
 }
 
 simulate() {
@@ -65,38 +83,64 @@ simulate() {
     --events-per-second "$3" --duration-sec "$4" --batch-size "$5"
 }
 
+await_probe() {
+  local rows
+  rows="$(query "$1" "SELECT count() FROM aegis_telemetry.raw_events WHERE build_version = 'portfolio-baseline' AND ingest_time >= toDateTime({since:UInt32})")" || return 1
+  [[ "$rows" =~ ^[1-9][0-9]*$ ]]
+}
+
+probe_pipeline() {
+  simulate normal_load portfolio-baseline 30 6 30 && retry 5 2 await_probe "$1"
+}
+
+await_reports() {
+  local result
+  result="$(counts "$seed_since")" || return 1
+  read -r current_baseline current_incidents <<< "$result"
+  (( current_baseline > baseline && current_incidents > incidents ))
+}
+
 phase="checking the latest telemetry"
-before="$(counts)"
+before="$(retry 15 2 counts "$(( $(date +%s) - 720 ))")"
 read -r baseline incidents <<< "$before"
 if [[ "$mode" == replay || "$baseline" == 0 || "$incidents" == 0 ]]; then
+  phase="building the dashboard and simulator"
+  retry 2 3 "${compose[@]}" build dashboard
+
+  # The processor starts at Kafka's latest offset. Confirm it is consuming
+  # before sending the demo workload, rather than relying on container state.
+  phase="waiting for a probe event to reach ClickHouse"
+  printf '\nChecking the telemetry pipeline before starting the demo ...\n'
+  if ! retry 4 2 probe_pipeline "$(date +%s)"; then
+    "${compose[@]}" logs --tail 35 processor >&2
+    printf 'Aegis setup stopped at step: %s.\n' "$phase" >&2
+    exit 1
+  fi
+
+  seed_since="$(date +%s)"
+  before="$(retry 5 2 counts "$seed_since")"
+  read -r baseline incidents <<< "$before"
   phase="streaming the baseline"
   printf '\nStreaming normal gameplay telemetry (45 seconds) ...\n'
-  "${compose[@]}" build dashboard
-  simulate normal_load portfolio-baseline 120 45 60
+  retry 2 3 simulate normal_load portfolio-baseline 120 45 60
   phase="recreating the incident"
   printf '\nRecreating the weekend event meltdown (65 seconds) ...\n'
-  simulate weekend_event_meltdown portfolio-meltdown 360 65 120
+  retry 2 3 simulate weekend_event_meltdown portfolio-meltdown 360 65 120
 
   phase="waiting for new aggregate windows and incident reports"
   printf '\nWaiting for the processor to write the telemetry and incident reports ...\n'
-  for ((attempt = 0; attempt < 30; attempt++)); do
-    read -r current_baseline current_incidents <<< "$(counts)"
-    if (( current_baseline > baseline && current_incidents > incidents )); then
-      baseline="$current_baseline"
-      incidents="$current_incidents"
-      break
-    fi
-    sleep 3
-  done
-  if (( attempt == 30 )); then
+  if ! retry 40 3 await_reports; then
     printf 'No new baseline windows and incident reports appeared in ClickHouse. Check the processor logs.\n' >&2
     "${compose[@]}" logs --tail 35 processor >&2
     exit 1
   fi
+  baseline="$current_baseline"
+  incidents="$current_incidents"
 fi
 
 phase="opening the dashboard"
 "${compose[@]}" up --detach --wait --wait-timeout 90 dashboard
+retry 10 2 curl --silent --show-error --fail --max-time 5 http://127.0.0.1:8501/_stcore/health >/dev/null
 printf '\nAegis is ready: %s baseline windows and %s detected incidents.\n' "$baseline" "$incidents"
 printf 'Dashboard: http://127.0.0.1:8501 (Aegis live dashboard in the Ports tab).\n'
 if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
