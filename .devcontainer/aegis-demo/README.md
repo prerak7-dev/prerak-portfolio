@@ -6,6 +6,8 @@ The first launch downloads the prebuilt stack from GitHub Releases, streams norm
 
 Setup starts automatically when the Codespace starts and does not depend on the editor connecting. The initial image downloads can take a few minutes, followed by about two minutes of traffic generation. Once setup reports **Aegis is ready**, use the dashboard preview or open **Ports → Aegis live dashboard (8501)** if the preview did not open. A forwarded port alone does not mean the demo is ready. Leave the port **Private**.
 
+If the dashboard opens in a simple browser inside Github Codespace, it will show an error saying Github being unable to connect, this is because Github does not allow Github Pages inside Codespaces. Select the **Open in Browser** option next to the URL in the simple browser to access the Dashboard
+
 In the dashboard, open **Incident Dossier** to inspect the generated reports and recommendations. **Incident Timeline** shows the evidence around the incident, and **Demo Control Center** can run additional built-in scenarios inside your workspace.
 
 No command is needed for the first run. To deliberately replay the scenario with fresh timestamps:
