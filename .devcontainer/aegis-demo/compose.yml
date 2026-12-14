@@ -20,6 +20,7 @@ services:
     environment:
       CLICKHOUSE_PASSWORD: ${AEGIS_DEMO_PASSWORD:?Set by start.sh}
   collector:
+    image: aegis-demo-collector:${AEGIS_IMAGE_RELEASE:?Set by start.sh}
     ports: !reset []
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
@@ -27,9 +28,11 @@ services:
       timeout: 5s
       retries: 20
   processor:
+    image: aegis-demo-processor:${AEGIS_IMAGE_RELEASE:?Set by start.sh}
     environment:
       CLICKHOUSE_PASSWORD: ${AEGIS_DEMO_PASSWORD:?Set by start.sh}
   dashboard:
+    image: aegis-demo-dashboard:${AEGIS_IMAGE_RELEASE:?Set by start.sh}
     environment:
       CLICKHOUSE_PASSWORD: ${AEGIS_DEMO_PASSWORD:?Set by start.sh}
     ports: !override

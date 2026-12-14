@@ -2,7 +2,7 @@
 
 This workspace runs your own copy of the Aegis Docker stack in GitHub Codespaces. It requires a personal GitHub account and uses your [included monthly Codespaces allowance](https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-included-usage). Without paid usage enabled, GitHub stops new usage when your allowance runs out. Use the smallest machine offered.
 
-The first launch builds the stack, streams normal gameplay, then reproduces the **Weekend Event Meltdown**. These are the real Aegis simulator, collector, Redpanda broker, processor, ClickHouse database, and Streamlit dashboard. Everything in this workspace is synthetic and separate from other visitors.
+The first launch downloads the prebuilt stack from GitHub Releases, streams normal gameplay, then reproduces the **Weekend Event Meltdown**. These are the real Aegis simulator, collector, Redpanda broker, processor, ClickHouse database, and Streamlit dashboard. Everything in this workspace is synthetic and separate from other visitors. The Codespace does not install anything from PyPI at launch.
 
 Setup starts automatically when the Codespace starts and does not depend on the editor connecting. The initial image downloads can take a few minutes, followed by about two minutes of traffic generation. Once setup reports **Aegis is ready**, use the dashboard preview or open **Ports → Aegis live dashboard (8501)** if the preview did not open. A forwarded port alone does not mean the demo is ready. Leave the port **Private**.
 

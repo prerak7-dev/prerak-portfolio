@@ -2,8 +2,10 @@
 set -Eeuo pipefail
 
 source_url=https://github.com/prerak7-dev/AegisTelemetryAnalyticTool.git
-revision=d1911424e45bebd7d28a945e48c50dde2855c83e
 demo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$demo_dir/images.env"
+export AEGIS_IMAGE_RELEASE
+revision="$AEGIS_SOURCE_REVISION"
 state_dir="${XDG_DATA_HOME:-$HOME/.local/share}/aegis-portfolio-demo/$revision"
 source_dir="$state_dir/source"
 mode="${1:-start}"
@@ -52,6 +54,40 @@ retry() {
   done
 }
 
+install_images() {
+  local required_images bundle_dir archive digest expected actual base_url
+  local -a images
+  required_images="$("${compose[@]}" config --images redpanda clickhouse collector processor dashboard)"
+  mapfile -t images <<< "$required_images"
+  if docker image inspect "${images[@]}" >/dev/null 2>&1; then return 0; fi
+
+  bundle_dir="${AEGIS_DEMO_IMAGE_BUNDLE_DIR:-$state_dir/$AEGIS_IMAGE_RELEASE}"
+  archive="$bundle_dir/aegis-images-linux-amd64.tar.gz"
+  digest="$archive.sha256"
+  if [[ -z "${AEGIS_DEMO_IMAGE_BUNDLE_DIR:-}" ]]; then
+    base_url="https://github.com/prerak7-dev/prerak-portfolio/releases/download/$AEGIS_IMAGE_RELEASE"
+    mkdir -p "$bundle_dir"
+    printf '\nDownloading the prebuilt Aegis stack from GitHub Releases ...\n'
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --retry-all-errors \
+      --connect-timeout 15 --max-time 180 "$base_url/${digest##*/}" --output "$digest"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --retry-all-errors \
+      --connect-timeout 15 --max-time 480 "$base_url/${archive##*/}" --output "$archive"
+  fi
+
+  printf '\nVerifying and loading the prebuilt images ...\n'
+  expected="$(<"$digest")"
+  actual="$(sha256sum "$archive")"
+  if [[ ! "$expected" =~ ^[a-f0-9]{64}$ || "${actual%% *}" != "$expected" ]]; then
+    printf 'The Aegis download failed its checksum. No images were loaded.\n' >&2
+    return 1
+  fi
+  docker image load --input "$archive"
+  docker image inspect "${images[@]}" >/dev/null
+  if [[ -z "${AEGIS_DEMO_IMAGE_BUNDLE_DIR:-}" ]]; then
+    rm -- "$archive" "$digest"
+  fi
+}
+
 phase="waiting for the Docker engine"
 retry 30 2 timeout 5s docker info --format '{{.ServerVersion}}' >/dev/null
 
@@ -74,7 +110,7 @@ counts() {
 }
 
 simulate() {
-  "${compose[@]}" run --rm --no-deps -T dashboard python -u /app/simulator/generate_traffic.py \
+  "${compose[@]}" run --pull never --rm --no-deps -T dashboard python -u /app/simulator/generate_traffic.py \
     --collector-url http://collector:8000 --scenario "$1" --build-version "$2" \
     --events-per-second "$3" --duration-sec "$4" --batch-size "$5"
 }
@@ -121,17 +157,16 @@ if [[ "$mode" == start ]] && dashboard_health >/dev/null 2>&1 &&
   fi
 fi
 
+phase="loading the prebuilt stack"
+install_images
 phase="starting the telemetry pipeline"
-printf '\nStarting the private Aegis stack. First launch downloads the Docker images.\n'
-retry 2 3 "${compose[@]}" up --detach --build --wait --wait-timeout 180 redpanda clickhouse collector processor
+printf '\nStarting the private Aegis stack ...\n'
+retry 2 3 "${compose[@]}" up --detach --no-build --pull never --wait --wait-timeout 180 redpanda clickhouse collector processor
 
 phase="checking the latest telemetry"
 before="$(retry 15 2 counts "$recent_since")"
 read -r baseline incidents <<< "$before"
 if [[ "$mode" == replay || "$baseline" == 0 || "$incidents" == 0 ]]; then
-  phase="building the dashboard and simulator"
-  retry 2 3 "${compose[@]}" build dashboard
-
   # The processor starts at Kafka's latest offset. Confirm it is consuming
   # before sending the demo workload, rather than relying on container state.
   phase="waiting for a probe event to reach ClickHouse"
@@ -164,6 +199,6 @@ if [[ "$mode" == replay || "$baseline" == 0 || "$incidents" == 0 ]]; then
 fi
 
 phase="opening the dashboard"
-"${compose[@]}" up --detach --wait --wait-timeout 90 dashboard
+"${compose[@]}" up --detach --no-build --pull never --wait --wait-timeout 90 dashboard
 retry 10 2 dashboard_health >/dev/null
 print_ready
