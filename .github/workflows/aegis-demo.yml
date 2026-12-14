@@ -29,11 +29,12 @@ jobs:
           bash .devcontainer/aegis-demo/start.sh | tee /tmp/aegis-start.log
           grep -E 'Aegis is ready: [1-9][0-9]* baseline windows and [1-9][0-9]* detected incidents' /tmp/aegis-start.log
           curl --fail --silent --show-error http://127.0.0.1:8501/_stcore/health
-      - name: Reconnect without duplicating incidents
+      - name: Reconnect without rebuilding or duplicating incidents
         run: |
           bash .devcontainer/aegis-demo/start.sh | tee /tmp/aegis-reconnect.log
-          if grep -q 'Recreating the weekend event meltdown' /tmp/aegis-reconnect.log; then
-            echo 'Reconnect unexpectedly reseeded a fresh demo.' >&2
+          grep -E 'Aegis is ready: [1-9][0-9]* baseline windows and [1-9][0-9]* detected incidents' /tmp/aegis-reconnect.log
+          if grep -Eq 'Starting the private Aegis stack|Recreating the weekend event meltdown' /tmp/aegis-reconnect.log; then
+            echo 'Reconnect unexpectedly restarted a healthy demo.' >&2
             exit 1
           fi
       - name: Stop the demo

@@ -61,10 +61,6 @@ if [[ "$mode" == stop ]]; then
   exit 0
 fi
 
-phase="starting the telemetry pipeline"
-printf '\nStarting the private Aegis stack. First launch downloads the Docker images.\n'
-retry 2 3 "${compose[@]}" up --detach --build --wait --wait-timeout 180 redpanda clickhouse collector processor
-
 query() {
   "${compose[@]}" exec -T clickhouse sh -c \
     'clickhouse-client --password "$CLICKHOUSE_PASSWORD" --param_since="$1" --query "$2"' sh "$@"
@@ -100,8 +96,37 @@ await_reports() {
   (( current_baseline > baseline && current_incidents > incidents ))
 }
 
+dashboard_health() {
+  curl --silent --show-error --fail --max-time 5 http://127.0.0.1:8501/_stcore/health
+}
+
+print_ready() {
+  printf '\nAegis is ready: %s baseline windows and %s detected incidents.\n' "$baseline" "$incidents"
+  printf 'Dashboard: http://127.0.0.1:8501 (Aegis live dashboard in the Ports tab).\n'
+  if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
+    printf 'Private Codespaces URL: https://%s-8501.%s/\n' "$CODESPACE_NAME" "$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
+  fi
+}
+
+recent_since="$(( $(date +%s) - 720 ))"
+# Container start and editor attach can both invoke this script. The lock above
+# serializes them, and a healthy, freshly seeded stack needs no second build.
+phase="checking the running dashboard"
+if [[ "$mode" == start ]] && dashboard_health >/dev/null 2>&1 &&
+  before="$(counts "$recent_since" 2>/dev/null)"; then
+  read -r baseline incidents <<< "$before"
+  if (( baseline > 0 && incidents > 0 )); then
+    print_ready
+    exit 0
+  fi
+fi
+
+phase="starting the telemetry pipeline"
+printf '\nStarting the private Aegis stack. First launch downloads the Docker images.\n'
+retry 2 3 "${compose[@]}" up --detach --build --wait --wait-timeout 180 redpanda clickhouse collector processor
+
 phase="checking the latest telemetry"
-before="$(retry 15 2 counts "$(( $(date +%s) - 720 ))")"
+before="$(retry 15 2 counts "$recent_since")"
 read -r baseline incidents <<< "$before"
 if [[ "$mode" == replay || "$baseline" == 0 || "$incidents" == 0 ]]; then
   phase="building the dashboard and simulator"
@@ -140,9 +165,5 @@ fi
 
 phase="opening the dashboard"
 "${compose[@]}" up --detach --wait --wait-timeout 90 dashboard
-retry 10 2 curl --silent --show-error --fail --max-time 5 http://127.0.0.1:8501/_stcore/health >/dev/null
-printf '\nAegis is ready: %s baseline windows and %s detected incidents.\n' "$baseline" "$incidents"
-printf 'Dashboard: http://127.0.0.1:8501 (Aegis live dashboard in the Ports tab).\n'
-if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
-  printf 'Private Codespaces URL: https://%s-8501.%s/\n' "$CODESPACE_NAME" "$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
-fi
+retry 10 2 dashboard_health >/dev/null
+print_ready
