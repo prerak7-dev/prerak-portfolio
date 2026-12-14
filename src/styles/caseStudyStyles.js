@@ -183,6 +183,9 @@ export const caseStudyStyles = `
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     min-height: 44px; border-top: 1px solid var(--engraved-line);
   }
+  .case-project-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+  .case-project-actions > a { white-space: nowrap; }
+  .case-engraving .case-demo { font-weight: 800; }
   .case-passage-pager {
     display: flex; align-items: center; gap: 2px;
     font: 600 15px/1.1 var(--font-navigation); white-space: nowrap;

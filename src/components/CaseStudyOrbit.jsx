@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, FileText, GitBranch, Layers, ListChecks, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, FileText, GitBranch, Layers, ListChecks, Play, X } from 'lucide-react';
 import { caseStudyFaceAsset, caseStudyMoonAsset, caseStudySurface, onCaseStudySurface } from '../data/caseStudyArt.js';
 import { APPEARANCE_IDS, isLightAppearance } from '../data/themeAppearance.js';
 import { projectArchitectures, spatialPortfolio } from '../data/spatialPortfolioData.js';
@@ -11,6 +11,7 @@ import { useCaseStudyDock } from '../hooks/useCaseStudyDock.js';
 const base = import.meta.env.BASE_URL;
 const MODES = [[FileText, 'Overview'], [ListChecks, 'Evidence'], [GitBranch, 'Topology'], [Layers, 'Stack']];
 const satellites = spatialPortfolio.projects;
+const aegisDemo = 'https://codespaces.new/prerak7-dev/prerak-portfolio?quickstart=1&devcontainer_path=.devcontainer%2Faegis-demo%2Fdevcontainer.json';
 
 function getPassages(project, mode) {
   const architecture = projectArchitectures[project.architectureKey];
@@ -73,7 +74,14 @@ function ReadingFace({ project, mode, onMode, onClose, passageRef, titleRef }) {
         </article>)}
     </div>
     <footer className="case-engraving-footer">
-      <a className="case-repository" href={repo} {...getSafeLinkProps(repo)}><ExternalLink aria-hidden="true" /><span>Repository</span></a>
+      <div className="case-project-actions">
+        {project.architectureKey === 'telemetry' && <a className="case-repository case-demo" href={aegisDemo}
+          aria-label="Live demo (GitHub sign-in required, opens in a new tab)"
+          title="Open a private GitHub Codespace using your included quota" {...getSafeLinkProps(aegisDemo)}>
+          <Play aria-hidden="true" /><span>Live demo</span>
+        </a>}
+        <a className="case-repository" href={repo} {...getSafeLinkProps(repo)}><ExternalLink aria-hidden="true" /><span>Repository</span></a>
+      </div>
       {pages > 1 && <div className="case-passage-pager" role="group" aria-label="Reading pages">
         <button type="button" className="case-icon-button" aria-label="Previous passage" title="Previous passage" disabled={page === 0} onClick={() => pageTo(-1)}><ArrowLeft aria-hidden="true" /></button>
         <span aria-live="polite">{page + 1} / {pages}</span>

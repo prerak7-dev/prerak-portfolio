@@ -1,0 +1,46 @@
+services:
+  redpanda:
+    ports: !reset []
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+  redpanda-console:
+    profiles: [operator]
+    ports: !reset []
+  clickhouse:
+    ports: !reset []
+    environment:
+      CLICKHOUSE_PASSWORD: ${AEGIS_DEMO_PASSWORD:?Set by start.sh}
+  collector:
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  processor:
+    environment:
+      CLICKHOUSE_PASSWORD: ${AEGIS_DEMO_PASSWORD:?Set by start.sh}
+  dashboard:
+    environment:
+      CLICKHOUSE_PASSWORD: ${AEGIS_DEMO_PASSWORD:?Set by start.sh}
+    ports: !override
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - dashboard_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  dashboard_data:

@@ -1,4 +1,5 @@
 const ALLOWED_EXTERNAL_HOSTS = new Set([
+  'codespaces.new',
   'github.com',
   'www.github.com',
   'linkedin.com',

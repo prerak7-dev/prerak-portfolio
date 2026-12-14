@@ -1,0 +1,16 @@
+{
+  "name": "Aegis Telemetry Live Demo",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  "postStartCommand": "bash .devcontainer/aegis-demo/start.sh",
+  "portsAttributes": {
+    "8501": { "label": "Aegis live dashboard", "onAutoForward": "openBrowser" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "codespaces": { "openFiles": [".devcontainer/aegis-demo/README.md"] }
+  }
+}
