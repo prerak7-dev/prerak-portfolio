@@ -118,6 +118,7 @@ export function createTextContourRenderer() {
   svg.style.cssText = 'position:absolute;pointer-events:none;overflow:hidden';
   const defs = svgElement('defs', {}, svg);
   const channels = new Map();
+  const drawn = new Map();
   const liveMasks = new Map();
   const channelFunctions = channel => {
     if (!channels.has(channel)) channels.set(channel, ['incoming', 'outgoing'].map((direction, index) => {
@@ -139,6 +140,9 @@ export function createTextContourRenderer() {
       field = bakeField(image, projection, sourceField, width, height, atmospheric);
     },
     draw(progress, channel = 'default', incomingProgress = progress) {
+      const previous = drawn.get(channel);
+      if (previous?.progress === progress && previous.incomingProgress === incomingProgress) return;
+      drawn.set(channel, { progress, incomingProgress });
       const functions = channelFunctions(channel);
       const front = -.08 + smooth((progress - .015) / .97) * 1.16;
       const intercept = 7 * front + .5;

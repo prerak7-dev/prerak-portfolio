@@ -54,6 +54,7 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
 
 export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
   const ref = useRef(null);
+  const readingLayerRef = useRef(null);
   const detailRef = useRef(null);
   const introCopyRef = useRef(null);
   const desiredIntro = useRef(0);
@@ -84,7 +85,9 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
     }
     if (desired.current === index) return;
     desired.current = index;
-    changeTextContent(() => setSelected(desired.current), detailRef.current, {
+    const { short, portrait } = ref.current?.dataset ?? {};
+    const scope = short === 'true' && portrait === 'false' ? readingLayerRef.current : detailRef.current;
+    changeTextContent(() => setSelected(desired.current), scope, {
       key: 'cores-detail', inPlace: true,
       shouldUpdate: () => latest.current.isActive && latest.current.selected !== desired.current,
     });
@@ -114,20 +117,35 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
   }, [isActive, select]);
   const reading = coreReadings[selected];
   return <div ref={ref} data-lenis-prevent data-contour-overhang="24" className={`contour-content contour-cores ${isActive ? 'is-present' : ''}`}>
-    <header className="cores-chapter-heading core-ink-wash">
-      <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
-      <div className="cores-heading-line">
-        <h2 data-contour-visual>Cores</h2>
-        <nav className="cores-intro-pages" aria-label="Cores introduction">
-          <button type="button" aria-label="Previous passage" title="Previous passage" disabled={introPage === 0} onClick={() => pageIntro(-1)}><ChevronLeft aria-hidden="true" /></button>
-          <button type="button" aria-label="Next passage" title="Next passage" disabled={introPage === abbreviatedIntro.length - 1} onClick={() => pageIntro(1)}><ChevronRight aria-hidden="true" /></button>
-        </nav>
-      </div>
-      <p className="cores-chapter-subtitle cores-intro-full" data-contour-visual>In <em>The Wisdom of Merlin</em>, the companion to his Merlin Saga, T. A. Barron explores eight words that, in his vision and mine, are the foundations of a magical life. Out of the eight, while one holds the greatest weight in the truth of time, three hold dearest to me.</p>
-      <div ref={introCopyRef} className="cores-intro-compact" aria-live="polite" aria-atomic="true">
-        <p className="cores-chapter-subtitle" data-contour-visual>{abbreviatedIntro[introPage]}</p>
-      </div>
-    </header>
+    <div ref={readingLayerRef} className="core-reading-layer" data-open={Boolean(reading)}>
+      <header className="cores-chapter-heading core-ink-wash">
+        <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
+        <div className="cores-heading-line">
+          <h2 className="archive-chapter-title" data-contour-visual>Cores</h2>
+          <nav className="cores-intro-pages" aria-label="Cores introduction">
+            <button type="button" aria-label="Previous passage" title="Previous passage" disabled={introPage === 0} onClick={() => pageIntro(-1)}><ChevronLeft aria-hidden="true" /></button>
+            <button type="button" aria-label="Next passage" title="Next passage" disabled={introPage === abbreviatedIntro.length - 1} onClick={() => pageIntro(1)}><ChevronRight aria-hidden="true" /></button>
+          </nav>
+        </div>
+        <p className="cores-chapter-subtitle cores-intro-full" data-contour-visual>In <em>The Wisdom of Merlin</em>, the companion to his Merlin Saga, T. A. Barron explores eight words that, in his vision and mine, are the foundations of a magical life. Out of the eight, while one holds the greatest weight in the truth of time, three hold dearest to me.</p>
+        <div ref={introCopyRef} className="cores-intro-compact" aria-live="polite" aria-atomic="true">
+          <p className="cores-chapter-subtitle" data-contour-visual>{abbreviatedIntro[introPage]}</p>
+        </div>
+      </header>
+      <section ref={detailRef} className="core-detail core-ink-wash" id="core-details" aria-live="polite" aria-atomic="true"
+        aria-labelledby={reading ? 'core-detail-title' : undefined}>
+        {reading && <>
+          <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
+          <div className="core-detail-heading">
+            <h3 id="core-detail-title" data-contour-visual>{reading.name}</h3>
+            <span className="core-detail-greek" data-contour-visual>{reading.greek}</span>
+          </div>
+          <p className="core-detail-copy" data-contour-visual>{reading.description}</p>
+          <blockquote cite={reading.source} className="core-detail-quote" data-contour-visual>{`\u201c${reading.quote}\u201d`}</blockquote>
+          <p className="core-detail-credit" data-contour-visual>T. A. Barron, <cite>{reading.book}</cite></p>
+        </>}
+      </section>
+    </div>
     <div className="core-suns" role="group" aria-label="Three foundations">
       {cores.map(({ name: title }, index) => <button key={title} id={`core-sun-${index}`} className="core-sun" type="button"
         aria-label={title} aria-expanded={selected === index} aria-controls="core-details"
@@ -140,19 +158,6 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
       {cores.map(({ name, greek }, index) => <span key={name} id={`core-engraving-${index}`} className="core-sun-engraving" data-contour-visual>{greek}</span>)}
     </div>
     <CoreSatellites theme={theme} isActive={isActive} selected={selected} onSelect={select} onLeave={leave} onBlur={blur} />
-    <section ref={detailRef} className="core-detail core-ink-wash" id="core-details" aria-live="polite" aria-atomic="true"
-      aria-labelledby={reading ? 'core-detail-title' : undefined}>
-      {reading && <>
-        <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
-        <div className="core-detail-heading">
-          <h3 id="core-detail-title" data-contour-visual>{reading.name}</h3>
-          <span className="core-detail-greek" data-contour-visual>{reading.greek}</span>
-        </div>
-        <p className="core-detail-copy" data-contour-visual>{reading.description}</p>
-        <blockquote cite={reading.source} className="core-detail-quote" data-contour-visual>{`\u201c${reading.quote}\u201d`}</blockquote>
-        <p className="core-detail-credit" data-contour-visual>T. A. Barron, <cite>{reading.book}</cite></p>
-      </>}
-    </section>
     <footer><button className="contour-link" aria-label="Portfolio Projects" title="Portfolio Projects" onClick={onContinue}><span>Portfolio Projects</span> <ArrowRight aria-hidden="true" /></button></footer>
   </div>;
 }

@@ -3,6 +3,7 @@ import { homeCompositionStyles } from './homeCompositionStyles.js';
 import { textMaterialStyles } from './textMaterialStyles.js';
 import { caseStudyStyles } from './caseStudyStyles.js';
 import { coresCompositionStyles } from './coresCompositionStyles.js';
+import { chapterTitleStyles } from './chapterTitleStyles.js';
 
 export const spatialStyles = `
   @font-face {
@@ -7936,4 +7937,5 @@ export const spatialStyles = `
     pointer-events: none; z-index: 8; visibility: hidden;
   }
   ${coresCompositionStyles}
+  ${chapterTitleStyles}
 `;

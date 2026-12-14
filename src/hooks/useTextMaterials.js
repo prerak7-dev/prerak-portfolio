@@ -12,6 +12,7 @@ import { getCinematicGeometryAsset } from '../data/cinematicAssets.js';
 import { loadCinematicGeometryField } from '../utils/cinematicGeometryField.js';
 import { beginTracerContourTransition, maskTracerContourTransition, finishTracerContourTransition } from '../utils/tracerContourTransition.js';
 import { TEXT_CONTENT_ENTRY_MS } from '../utils/textChoreography.js';
+import { setCachedInlineStyle } from '../utils/motionPerformance.js';
 
 const SCENE_IMAGES = ['.gateway-sequence-preloads img', '.cores-plate img', '.systems-plate img', '.chronology-plate img', '.field-plate img', '.surface-plate img'];
 const APPEARANCE_PROPERTIES = ['display', 'box-sizing', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-align', 'text-indent', 'white-space', 'word-spacing', 'word-break', 'overflow-wrap', 'color', '-webkit-text-fill-color', '-webkit-text-stroke', 'text-shadow', 'background-image', 'background-size', 'background-position', 'background-repeat', 'background-blend-mode', 'background-clip', '-webkit-background-clip', 'filter', 'padding', 'margin', 'vertical-align', 'text-decoration', 'gap', 'align-items', 'justify-content'];
@@ -206,13 +207,14 @@ export function useTextMaterials(ref) {
         .map(node => ({ node, rect: node.getBoundingClientRect(), ...layoutBox(node) }));
       for (const { node, rect, width, height } of measurements) {
         if (!rect.width || !rect.height) continue;
-        const follows = node.hasAttribute('data-home-scene-anchor') || node.hasAttribute('data-contour-follow');
+        const follows = node.hasAttribute('data-contour-follow');
+        const moves = follows || node.hasAttribute('data-home-scene-anchor');
         const sx = rect.width / (width || rect.width);
         const sy = rect.height / (height || rect.height);
         node.closest('.contour-focus')?.setAttribute('data-contour-revealed', 'true');
         const mask = localPhase === 'exiting' ? 'linear-gradient(transparent, transparent)'
           : renderer.mask(rect, 'incoming', sx, sy, 'default', follows, Math.max(4, contourOverhang(node)));
-        savedMasks.set(node, follows ? { mask, width, height } : null);
+        savedMasks.set(node, moves ? { mask, width, height, follows } : null);
         claimTextMask(node, maskOwner, mask);
       }
     }
@@ -231,9 +233,9 @@ export function useTextMaterials(ref) {
       for (const [node, tracked] of savedMasks) {
         if (!tracked || !node.isConnected) continue;
         const rect = node.getBoundingClientRect();
-        renderer.followMask(tracked.mask, rect, tracked.width, tracked.height);
+        if (tracked.follows) renderer.followMask(tracked.mask, rect, tracked.width, tracked.height);
         const ghost = ghosts.get(node);
-        if (ghost) ghost.wrapper.style.translate = `${rect.left - ghost.rect.left}px ${rect.top - ghost.rect.top}px`;
+        if (ghost) setCachedInlineStyle(ghost.wrapper, 'translate', `${rect.left - ghost.rect.left}px ${rect.top - ghost.rect.top}px`);
       }
       if (liveArtwork.size) {
         const moving = [...liveArtwork].filter(([, artwork]) => artwork.follows)

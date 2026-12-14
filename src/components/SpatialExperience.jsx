@@ -860,9 +860,9 @@ function IntroChapter({ isActive, theme, onEnter, onGuideReady }) {
 
   return (
     <div ref={compositionRef} data-compact={compact} className={`intro-chapter-content home-composition is-copy-complete ${isActive ? 'is-active' : ''}`}>
-      <div className="intro-copy-stage" role="group" aria-label="Introduction">
+      <div className="intro-copy-stage" role="group" aria-label="Introduction" data-contour-overhang="24">
         <header className="intro-role-orbit ecliptic-typography" data-contour-visual data-home-scene-anchor="eclipse">
-          <h1 className="ecliptic-title"><span className="ecliptic-lead">Full Stack</span>{' '}<span className="ecliptic-word">Developer</span></h1>
+          <h1 className="ecliptic-title archive-chapter-title"><span className="ecliptic-lead">Full Stack</span>{' '}<span className="ecliptic-word">Developer</span></h1>
           <p className="ecliptic-credit">Wonderer, Story Teller</p>
         </header>
         <p className="intro-manifesto intro-coordinate intro-manifesto-line has-copy" data-home-scene-anchor="traveller"><ScenicText>{INTRO_MOTTO.join(' ')}</ScenicText></p>
@@ -1397,10 +1397,9 @@ export function SpatialExperience({
     <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} theme={theme}
       onSoundFocus={coresSoundReady ? playCore : undefined} onContinue={() => onChapterSelect(2)} />,
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
-    null,
-    null,
-    null,
-    null,
+    ...spatialChapters.slice(3).map(chapter => (
+      <h2 key={chapter.id} className="archive-chapter-title scene-chapter-title">{chapter.navLabel}</h2>
+    )),
   ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, coresSoundReady, playCore, theme]);
   const environmentStyle = useMemo(() => {
     const visualAssets = getCinematicAssets(theme, { portrait });

@@ -40,7 +40,7 @@ export function useHomeCompositionLayout(ref) {
     if (header) observer.observe(header);
     document.fonts.ready.then(schedule);
     window.addEventListener('resize', schedule, { passive: true });
-    const imageLoaded = event => { if (event.target.matches?.('.gateway-sequence-preloads img')) schedule(); };
+    const imageLoaded = event => { if (event.target.matches?.('.gateway-sequence-preloads img:first-child')) schedule(); };
     window.addEventListener('load', imageLoaded, true);
     measure();
     return () => { disposed = true; observer.disconnect(); window.removeEventListener('resize', schedule); window.removeEventListener('load', imageLoaded, true); cancelAnimationFrame(frame); };

@@ -117,7 +117,9 @@ export function useAdaptiveTextContrast(ref) {
         if (style.visibility === 'hidden' || style.display === 'none') return [];
         const kind = node.matches('[aria-pressed="true"], .contour-eyebrow') ? 'accent' : node.dataset.textMaterial === 'display-ink' ? 'face' : 'ink';
         const identity = `${theme}:${source}:${kind}:${node.textContent}`;
-        const key = `${sceneKey}:${identity}:${[rect.left, rect.top, rect.width, rect.height].map(Math.round).join(':')}`;
+        // Home copy keeps its pigment while it moves with the same subject.
+        const box = node.closest('[data-home-scene-anchor]') ? [rect.width, rect.height] : [rect.left, rect.top, rect.width, rect.height];
+        const key = `${sceneKey}:${identity}:${box.map(Math.round).join(':')}`;
         const previous = applied.get(node);
         if (previous?.key === key) return [];
         // A compositor-driven flight must not trigger new contrast decisions at

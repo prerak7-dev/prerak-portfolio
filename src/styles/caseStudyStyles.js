@@ -28,8 +28,9 @@ export const caseStudyStyles = `
   }
   .archive-viewport .case-project-dock h2 {
     margin: 0 0 20px;
-    font: 38px/1.06 var(--font-display);
-    text-transform: uppercase;
+    font: 400 38px/1.06 var(--chapter-title-font);
+    letter-spacing: 0;
+    text-transform: none;
   }
   .case-project-orbits {
     display: grid;

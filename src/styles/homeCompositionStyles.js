@@ -201,8 +201,8 @@ export const homeCompositionStyles = `
   }
   .archive-viewport .ecliptic-title { display: grid; gap: max(3px, calc(var(--ecliptic-word-drop) - var(--ecliptic-lead))); width: max-content; }
   .archive-viewport .ecliptic-title span { display: block; white-space: nowrap; }
-  .archive-viewport .ecliptic-title .ecliptic-lead { font: 400 var(--ecliptic-lead)/1 'American Text', 'Manrope', sans-serif !important; text-transform: none; }
-  .archive-viewport .ecliptic-title .ecliptic-word { font: 400 var(--ecliptic-word)/.98 'American Text', 'Syne', sans-serif !important; text-transform: none; }
+  .archive-viewport .ecliptic-title .ecliptic-lead { font: 400 var(--ecliptic-lead)/1 var(--chapter-title-font) !important; text-transform: none; }
+  .archive-viewport .ecliptic-title .ecliptic-word { font: 400 var(--ecliptic-word)/.98 var(--chapter-title-font) !important; text-transform: none; }
   .archive-viewport .ecliptic-typography .ecliptic-credit {
     margin-left: min(var(--home-index-credit-inset, 25vw), max(0px, calc(100vw - var(--home-index-left, 13vw) - 8.5em - 16px)));
     margin-top: max(5px, calc(var(--ecliptic-credit-drop) - .98 * var(--ecliptic-word)));
