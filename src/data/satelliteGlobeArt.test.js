@@ -11,7 +11,7 @@ test('every appearance has a seasonal spherical atlas in the production asset li
 });
 
 test('each satellite makes a continuous closed longitude rotation', () => {
-  for (const [group, periods] of [['cores', [22, 25, 21, 27, 31]], ['projects', [38, 45, 34]]]) {
+  for (const [group, periods] of [['cores', [22, 25, 21, 27, 31]], ['projects', [38, 45, 34]], ['experience', [37, 43, 34, 39, 46]]]) {
     const start = periods.map((_, index) => satelliteGlobeTurn(group, index, 0));
     assert.equal(new Set(start).size, periods.length);
     periods.forEach((period, index) => {

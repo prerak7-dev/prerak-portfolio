@@ -28,6 +28,7 @@ import { HOME_COMPACT_QUERY } from '../utils/homeCompositionLayout.js';
 import { changeTextContent } from '../utils/changeTextContent.js';
 import { ContourCores } from './ContourChapterContent.jsx';
 import { CaseStudyOrbit } from './CaseStudyOrbit.jsx';
+import { ChronicleChapter } from './ChronicleChapter.jsx';
 import {
   getGatewayTransition,
   subscribeGatewayTransition,
@@ -1397,7 +1398,9 @@ export function SpatialExperience({
     <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} theme={theme}
       onSoundFocus={coresSoundReady ? playCore : undefined} onContinue={() => onChapterSelect(2)} />,
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
-    ...spatialChapters.slice(3).map(chapter => (
+    <ChronicleChapter kind="experience" active={contentIsVisible && displayedContentIndex === 3} appearance={theme} />,
+    <ChronicleChapter kind="education" active={contentIsVisible && displayedContentIndex === 4} appearance={theme} />,
+    ...spatialChapters.slice(5).map(chapter => (
       <h2 key={chapter.id} className="archive-chapter-title scene-chapter-title">{chapter.navLabel}</h2>
     )),
   ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, coresSoundReady, playCore, theme]);

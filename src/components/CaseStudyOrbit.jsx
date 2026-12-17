@@ -197,7 +197,7 @@ export function CaseStudyOrbit({ isActive, theme }) {
       <nav className="case-project-orbits" aria-label="Portfolio projects">
         {satellites.map((project, index) => <button key={project.architectureKey} type="button"
           ref={node => { options.current[index] = node; }} aria-label={project.title} aria-pressed={target === index} aria-controls="case-engraving"
-          data-chapter-satellite
+          data-chapter-satellite data-project={project.architectureKey}
           className="case-project-satellite" onClick={event => choose(index, event.detail === 0)}>
           <SatelliteGlobe className="case-miniature" group="projects" index={index} appearance={theme} active={isActive} />
           <span className="case-project-name" data-chapter-flight-label>{project.title}</span>

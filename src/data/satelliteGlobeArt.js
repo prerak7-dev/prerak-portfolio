@@ -9,6 +9,7 @@ export const SATELLITE_GLOBE_RUNTIME_ASSETS = APPEARANCE_IDS.map(satelliteGlobeA
 const turns = {
   cores: [[0, -22], [72, 25], [144, -21], [216, 27], [288, -31]],
   projects: [[-20, 38], [108, 45], [205, 34]],
+  experience: [[30, 37], [153, -43], [264, 34], [92, -39], [330, 46]],
 };
 
 export function satelliteGlobeTurn(group, index, time) {

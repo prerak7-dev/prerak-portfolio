@@ -3,6 +3,7 @@ import { homeCompositionStyles } from './homeCompositionStyles.js';
 import { textMaterialStyles } from './textMaterialStyles.js';
 import { caseStudyStyles } from './caseStudyStyles.js';
 import { coresCompositionStyles } from './coresCompositionStyles.js';
+import { chronicleStyles } from './chronicleStyles.js';
 import { chapterTitleStyles } from './chapterTitleStyles.js';
 
 export const spatialStyles = `
@@ -7937,5 +7938,6 @@ export const spatialStyles = `
     pointer-events: none; z-index: 8; visibility: hidden;
   }
   ${coresCompositionStyles}
+  ${chronicleStyles}
   ${chapterTitleStyles}
 `;

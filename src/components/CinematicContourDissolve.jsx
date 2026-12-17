@@ -629,6 +629,23 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       setCachedStyleProperty(coreAtlas, '--atlas-depth-x', `${(offset.x * depth).toFixed(2)}px`);
       setCachedStyleProperty(coreAtlas, '--atlas-depth-y', `${(offset.y * depth).toFixed(2)}px`);
     };
+    let chronicleRegistered = false;
+    const syncChronicleWallpaper = (side, projection) => {
+      if (isBootCanvas || !wallpaperRoot || (!side && !chronicleRegistered)) return;
+      chronicleRegistered = Boolean(side);
+      const offset = material.uniforms.uWallpaperOffset.value;
+      const strength = side ? material.uniforms[`u${side}Layers`].value : 0;
+      const pose = strength * wallpaperReveal(offset.length() * strength);
+      setCachedStyleProperty(wallpaperRoot, '--chronicle-shift-x', `${(offset.x * pose).toFixed(2)}px`);
+      setCachedStyleProperty(wallpaperRoot, '--chronicle-shift-y', `${(offset.y * pose).toFixed(2)}px`);
+      const moon = side && material.uniforms[`u${side}WallpaperMoon`].value;
+      const anchor = moon?.z && projection ? [
+        projection.left + moon.x * projection.width, projection.top + moon.y * projection.height,
+        moon.z * projection.width,
+      ] : [];
+      ['x', 'y', 'radius'].forEach((key, i) => setCachedStyleProperty(wallpaperRoot,
+        `--chronicle-painted-moon-${key}`, anchor.length ? `${anchor[i].toFixed(2)}px` : ''));
+    };
     let gateEntry;
     let travellerThoughts;
     let eclipseCopy;
@@ -660,6 +677,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     const clear = (reason = 'idle') => {
       if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
+      syncChronicleWallpaper();
       canvas.style.visibility = 'hidden';
       canvas.dataset.sealState = reason;
       delete canvas.dataset.sealRendering;
@@ -840,6 +858,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         clean ? projection.height : 0, material.uniforms.uOutgoingEclipseRise.value);
       else syncHomeWallpaper(0);
       syncCoreWallpaper(sceneIndex === 1 ? material.uniforms.uOutgoingLayers.value : 0);
+      if (sceneIndex === 3) syncChronicleWallpaper('Outgoing', projection);
+      else syncChronicleWallpaper();
       canvas.style.visibility = 'visible';
       renderer.render(scene, camera);
       trimTextures();
@@ -1143,6 +1163,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       else syncHomeWallpaper(0);
       syncCoreWallpaper(outgoingSceneIndex === 1 ? material.uniforms.uOutgoingLayers.value
         : incomingSceneIndex === 1 ? material.uniforms.uIncomingLayers.value : 0);
+      if (outgoingSceneIndex === 3) syncChronicleWallpaper('Outgoing', projection);
+      else if (incomingSceneIndex === 3) syncChronicleWallpaper('Incoming', incomingProjection);
+      else syncChronicleWallpaper();
       // Authored watercolor plates already contain their final lighting. Match
       // the live DOM's unfiltered art instead of reapplying the legacy grade.
       if ((outgoingIsHome || outgoingImage.src.includes('/painted-v1/')) && outgoingTheme !== 'boot') {
@@ -1272,6 +1295,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       wallpaper?.dispose();
       if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
+      syncChronicleWallpaper();
       unregisterPreparer();
       window.cancelAnimationFrame(frame);
       observer.disconnect();

@@ -75,7 +75,7 @@ export const caseStudyStyles = `
     overflow-wrap: anywhere;
     text-transform: uppercase;
   }
-  .case-project-satellite:is(:hover, [aria-pressed="true"]) .case-project-name {
+  .case-project-satellite:not([data-project="telemetry"]):is(:hover, [aria-pressed="true"]) .case-project-name {
     text-decoration: underline;
     text-underline-offset: 5px;
     text-decoration-thickness: 1px;

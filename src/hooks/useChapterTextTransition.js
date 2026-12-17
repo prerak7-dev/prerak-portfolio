@@ -178,7 +178,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const maskTargets = () => {
       const renderer = rendererRef.current;
       const targets = findTextTargets(root).filter(node => !identity?.contains(node));
-      targets.push(...root.querySelectorAll('.contour-cores [data-contour-visual]'));
+      targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter) [data-contour-visual]'));
       if (role) targets.push(role);
       if (identity) targets.push(identity);
       for (const node of targets) {

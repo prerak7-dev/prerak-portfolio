@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+
+const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
+const { chromium, devices } = require('playwright');
+const browser = await chromium.launch({
+  executablePath: process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined,
+});
+const screenshots = 'tmp/chronicle';
+await mkdir(screenshots, { recursive: true });
+
+try {
+  for (const [name, viewport, theme] of [
+    ['desktop', { viewport: { width: 1440, height: 900 } }, 'default'],
+    ['phone', devices['Pixel 7'], 'spring-light'],
+    ['landscape', { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, 'winter'],
+    ['small', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, 'default'],
+  ]) {
+    if (process.argv[2] && process.argv[2] !== name) continue;
+    const page = await browser.newPage({ ...viewport, reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(theme => localStorage.setItem('aegis-theme', theme), theme);
+    await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4194/prerak-portfolio/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelector('.chapter-rail')?.dataset.entryPhase === 'complete', null, { timeout: 60000 });
+    await page.getByRole('tab', { name: 'Home', exact: true }).waitFor();
+    const navigate = async title => {
+      const tab = page.getByRole('tab', { name: title, exact: true });
+      if (name === 'landscape' && !await tab.count()) {
+        await page.getByRole('button', { name: 'Next chapters', exact: true }).click();
+      }
+      await tab.click();
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+      await page.waitForFunction(() => document.querySelector('.archive-viewport.chapter-settled')?.dataset.chapterCopyPhase === 'idle');
+    };
+    const inView = node => node.evaluate(el => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+    });
+
+    await navigate('Experience');
+    if (name === 'desktop') await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const career = page.locator('#experience-passage');
+    const jobs = page.getByRole('list', { name: 'Professional' });
+    const leadership = page.getByRole('list', { name: 'Leadership' });
+    assert.equal(await jobs.getByRole('button').count(), 2);
+    assert.equal(await leadership.getByRole('button').count(), 3);
+    assert.doesNotMatch(await page.locator('[data-chronicle="experience"]').innerText(), /Aegis/);
+    const globes = page.locator('.chronicle-globe [data-current="true"] canvas[data-globe-painted]');
+    await globes.nth(4).waitFor();
+    const sample = () => globes.evaluateAll(canvases => canvases.map(canvas => {
+      const pixels = canvas.getContext('2d').getImageData(64, 64, 64, 64).data;
+      return pixels.reduce((sum, value, index) => index % 4 === 3 ? sum : sum + value, 0);
+    }));
+    const first = await sample();
+    assert(first.length === 5 && first.every(value => value > 0));
+    await page.screenshot({ path: `${screenshots}/${name}-experience.png` });
+    if (name === 'desktop') {
+      await page.waitForTimeout(400);
+      assert((await sample()).every((value, i) => value !== first[i]));
+    }
+    const upper = await jobs.boundingBox();
+    const lower = await leadership.boundingBox();
+    assert(upper.x > lower.x && upper.y + upper.height < lower.y);
+    for (const button of await page.locator('.chronicle-marker').all()) {
+      assert(await inView(button));
+      await button.click({ trial: true });
+    }
+    const back = career.getByRole('button', { name: 'Back to roles' });
+    const dismiss = async () => {
+      if (await back.isVisible()) {
+        await back.click();
+        await leadership.waitFor();
+      }
+    };
+    if (!await career.isVisible()) await jobs.getByRole('button', { name: /Americaneagle/ }).click();
+    assert(await inView(career));
+    await career.getByRole('heading', { name: 'Web Application Developer' }).waitFor();
+    await page.screenshot({ path: `${screenshots}/${name}-professional.png` });
+    const next = career.getByRole('button', { name: 'Next passage' });
+    if (await next.isVisible() && await next.isEnabled()) {
+      await next.click();
+      await page.waitForFunction(() => document.querySelector('#experience-passage [data-contour-reading]')?.dataset.readingPage === '1');
+    }
+    await dismiss();
+    for (const [title, content] of [
+      ['President', ['St Xaviers Sports Club', 'Kathmandu, Nepal', '2014 - 2016']],
+      ['Peer Facilitator / Orientation Leader', ['Ramapo College of New Jersey', '2019 - 2021']],
+      ['Chapter President (Founding)', ['The National Society of Leadership and Success, Sigma Alpha Pi', 'Ramapo College of New Jersey', '2019 - 2021']],
+    ]) {
+      await leadership.getByRole('button', { name: title, exact: false }).first().click();
+      await career.getByRole('heading', { name: title, exact: true }).waitFor();
+      for (const text of content) assert((await career.textContent()).includes(text));
+      assert(!await next.isVisible());
+      if (title.includes('Founding')) {
+        await page.waitForTimeout(1000);
+        await page.screenshot({ path: `${screenshots}/${name}-leadership.png` });
+      }
+      await dismiss();
+    }
+    await jobs.getByRole('button', { name: /Ramapo/ }).click();
+    await career.getByRole('heading', { name: 'Student Data Analyst' }).waitFor();
+    await career.locator('[data-contour-reading]').waitFor();
+    await dismiss();
+
+    await navigate('Education');
+    const degree = page.locator('#education-passage');
+    const moon = page.getByRole('button', { name: /Ramapo College,? Jun 2021/ });
+    await degree.getByRole('heading', { name: 'B.S. in Computer Science' }).waitFor();
+    assert(await inView(degree));
+    assert(await inView(moon));
+    await page.screenshot({ path: `${screenshots}/${name}-education.png` });
+    await moon.click();
+    await degree.waitFor({ state: 'hidden' });
+    await moon.click();
+    await degree.getByRole('heading', { name: 'B.S. in Computer Science' }).waitFor();
+
+    if (name === 'desktop') {
+      await navigate('Portfolio Projects');
+      const telemetry = page.getByRole('button', { name: 'Aegis Telemetry Analytics Tool' });
+      await telemetry.hover();
+      assert.equal(await telemetry.locator('.case-project-name').evaluate(node => getComputedStyle(node).textDecorationLine), 'none');
+    }
+    assert.deepEqual(errors, []);
+    console.log(`${name}: career switches, degree marker, and reading controls pass`);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
