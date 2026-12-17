@@ -28,7 +28,7 @@ export const careerRecords = [
 
 export const leadershipRecords = [
   {
-    id: 'sports-club', date: '2014 - 2016', title: 'President',
+    id: 'sports-club', date: '2014 - 2016', title: 'President- St. Xaviers Sports Club',
     institution: 'St Xaviers Sports Club', place: 'Kathmandu, Nepal',
   },
   {
@@ -36,7 +36,7 @@ export const leadershipRecords = [
     institution: 'Ramapo College of New Jersey',
   },
   {
-    id: 'sigma-alpha-pi', date: '2019 - 2021', title: 'Founding Chapter President',
+    id: 'sigma-alpha-pi', date: '2019 - 2021', title: 'Founding Chapter President - Sigma Alpha Pi Chapter at Ramapo College',
     institution: 'The National Society of Leadership and Success, Sigma Alpha Pi',
     campus: 'Ramapo College of New Jersey',
   },

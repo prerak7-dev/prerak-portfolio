@@ -6,7 +6,7 @@ export const profile = {
   name: 'Prerak Pandey',
   title: 'Backend / Full-Stack Engineer',
   tagline: 'building game-technology systems',
-  location: 'Chicago, IL · Open to Amsterdam / relocation',
+  location: 'Kathmandu, Nepal - Open to Relocation',
   email: 'prerak.pandey7@gmail.com',
   github: 'https://github.com/prerak7-dev',
   linkedin: 'https://www.linkedin.com/in/prerak-pandey',
