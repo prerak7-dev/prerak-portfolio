@@ -162,8 +162,6 @@ export const coresCompositionStyles = `
   .contour-cores .core-moon-caption :is(.core-moon-caption-greek, .core-moon-caption-greek textPath) {
     font: 400 var(--core-greek-size)/1 var(--core-script-font) !important;
   }
-  .core-atlas-moon img { width: 100%; height: 100%; display: block; rotate: var(--moon-turn); }
-  .core-atlas-moon:not([data-live-contour-active]) [data-current="true"] { visibility: visible; }
   @media (hover: hover) and (pointer: fine) {
     .core-moon-button:hover .core-moon-assembly { scale: 1.10; }
   }

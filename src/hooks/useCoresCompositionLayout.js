@@ -97,10 +97,9 @@ export function useCoresCompositionLayout(ref, isActive) {
       const motion = { short: layout.short, portrait,
         reducedMotion: frame?.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches };
       satellites.forEach((moon, index) => {
-        const { x, y, turn } = coreSatellitePose(index, motionClock.current, motion);
+        const { x, y } = coreSatellitePose(index, motionClock.current, motion);
         setCachedStyleProperty(moon, '--moon-bob-x', `${x.toFixed(2)}px`);
         setCachedStyleProperty(moon, '--moon-bob-y', `${y.toFixed(2)}px`);
-        setCachedStyleProperty(moon, '--moon-turn', `${turn.toFixed(2)}deg`);
       });
       if (!atlas.hasAttribute('data-atlas-ready')) atlas.setAttribute('data-atlas-ready', '');
     };

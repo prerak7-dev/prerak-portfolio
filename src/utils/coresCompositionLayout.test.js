@@ -37,13 +37,13 @@ test('the three sun faces include their engraving but stop at the painted horizo
   }
 });
 
-test('satellite surfaces turn while their centers float within a few pixels', () => {
+test('satellite centers float within a few pixels without disturbing their anchors', () => {
   for (let index = 0; index < 5; index++) {
     const start = coreSatellitePose(index, 0, {});
     const next = coreSatellitePose(index, .5, {});
-    assert(Math.abs(next.turn - start.turn) > 5 && Math.abs(next.turn - start.turn) < 13);
+    assert.notDeepEqual(next, start);
     assert(Math.abs(next.x) < 2 && Math.abs(next.y) <= 5);
-    assert.deepEqual(coreSatellitePose(index, 20, { reducedMotion: true }), { turn: index * 72, x: 0, y: 0 });
+    assert.deepEqual(coreSatellitePose(index, 20, { reducedMotion: true }), { x: 0, y: 0 });
   }
 });
 

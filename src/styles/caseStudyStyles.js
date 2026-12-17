@@ -1,9 +1,4 @@
 export const caseStudyStyles = `
-  @property --case-moon-turn {
-    syntax: '<angle>';
-    inherits: true;
-    initial-value: 0deg;
-  }
   .archive-viewport .case-study-orbit {
     --case-top: max(106px, 14vh);
     --case-bottom: max(110px, 15vh);
@@ -39,8 +34,6 @@ export const caseStudyStyles = `
     justify-items: start;
   }
   .archive-viewport .case-project-satellite {
-    --mini-start: -20deg;
-    --mini-period: 38s;
     display: grid;
     justify-items: center;
     align-content: start;
@@ -56,8 +49,6 @@ export const caseStudyStyles = `
     touch-action: manipulation;
     translate: var(--project-travel-x, 0px) var(--project-travel-y, 0px);
   }
-  .case-project-satellite:nth-child(2) { --mini-start: 108deg; --mini-period: 45s; }
-  .case-project-satellite:nth-child(3) { --mini-start: 205deg; --mini-period: 34s; }
   .case-miniature {
     position: relative;
     display: grid; place-items: center;
@@ -65,20 +56,19 @@ export const caseStudyStyles = `
     border-radius: 50%;
     scale: var(--project-idle-scale, 1);
     transform-origin: center bottom;
-    animation: caseSatelliteDrift 7.6s ease-in-out var(--mini-drift-delay, 0s) infinite,
-      caseSatelliteTurn var(--mini-period) linear infinite;
+    animation: caseSatelliteDrift 7.6s ease-in-out var(--mini-drift-delay, 0s) infinite;
   }
   .case-project-satellite:nth-child(2) .case-miniature { --mini-drift-delay: -2.4s; }
   .case-project-satellite:nth-child(3) .case-miniature { --mini-drift-delay: -4.9s; }
-  .case-miniature img {
-    display: block; width: 100%; height: 100%; object-fit: contain;
-    transform: rotate(calc(var(--mini-start) + var(--case-moon-turn, 0deg)));
+  .satellite-globe-skin { position: absolute; inset: 0; visibility: hidden; }
+  [data-live-contour-art]:not([data-live-contour-active]) .satellite-globe-skin[data-current="true"],
+  .satellite-globe-skin[data-live-contour-role] { visibility: visible; }
+  .satellite-globe-skin[data-live-contour-role="incoming"] { z-index: 1; }
+  .satellite-globe-skin > :is(canvas, img) {
+    display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
   }
-  .case-miniature-skin { position: absolute; inset: 0; visibility: hidden; }
-  .case-miniature:not([data-live-contour-active]) .case-miniature-skin[data-current="true"],
-  .case-miniature-skin[data-live-contour-role] { visibility: visible; }
-  .case-miniature-skin[data-live-contour-role="incoming"] { z-index: 1; }
-  .case-miniature-skin[data-light="true"] img { filter: contrast(1.10) saturate(1.14); }
+  .satellite-globe-skin > canvas:not([data-globe-painted]),
+  .satellite-globe-skin > canvas[data-globe-painted] + img { visibility: hidden; }
   .archive-viewport .case-project-name {
     font: 600 17px/1.13 var(--font-display);
     text-wrap: balance;
@@ -197,7 +187,6 @@ export const caseStudyStyles = `
   }
   .archive-viewport[data-chapter="projects"]:has(.cinematic-contour-dissolve[data-case-flight="true"], .case-study-orbit[data-open="true"])
     :is(.living-pigment-field, .scene-prop-tracer-field, .cinematic-atmosphere-field) { opacity: 0; }
-  @keyframes caseSatelliteTurn { from { --case-moon-turn: 0deg; } to { --case-moon-turn: 360deg; } }
   @keyframes caseSatelliteDrift { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
 
   @media (orientation: portrait) {
@@ -249,7 +238,7 @@ export const caseStudyStyles = `
   }
   @media (orientation: landscape) and (max-height: 620px) {
     .archive-viewport .case-study-orbit { --case-top: 75px; --case-bottom: 51px; }
-    .case-project-dock { left: 20px; width: 18vw; }
+    .case-project-dock { top: max(var(--case-top), 90px); left: 20px; width: 18vw; }
     .archive-viewport .case-project-dock h2 { font-size: 24px; margin-bottom: 8px; }
     .case-project-orbits { gap: 1px; }
     .archive-viewport .case-project-satellite { width: 100%; min-height: 56px; gap: 2px; padding: 2px; }
@@ -270,6 +259,6 @@ export const caseStudyStyles = `
     .case-engraving-footer { padding-inline-end: 3px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .case-miniature, .case-miniature img { animation: none !important; }
+    .case-miniature { animation: none !important; }
   }
 `;

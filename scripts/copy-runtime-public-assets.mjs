@@ -2,6 +2,7 @@ import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { WALLPAPER_RUNTIME_ASSETS } from '../src/data/wallpaperLayers.js';
 import { CASE_STUDY_RUNTIME_ASSETS } from '../src/data/caseStudyArt.js';
+import { SATELLITE_GLOBE_RUNTIME_ASSETS } from '../src/data/satelliteGlobeArt.js';
 
 const projectRoot = process.cwd();
 const sourceRoot = path.join(projectRoot, 'public');
@@ -11,6 +12,7 @@ const sceneNames = ['cores', 'systems', 'chronology', 'field', 'surface'];
 const runtimeCinematicFiles = new Set(['cinematic/ui/text-distress-mask.png']);
 for (const asset of WALLPAPER_RUNTIME_ASSETS) runtimeCinematicFiles.add(asset);
 for (const asset of CASE_STUDY_RUNTIME_ASSETS) runtimeCinematicFiles.add(asset);
+for (const asset of SATELLITE_GLOBE_RUNTIME_ASSETS) runtimeCinematicFiles.add(asset);
 runtimeCinematicFiles.add('cinematic/ui/watercolor-paper-fiber-overlay-v1.webp');
 runtimeCinematicFiles.add('cinematic/ui/boot-celestial-v1.webp');
 runtimeCinematicFiles.add('cinematic/default/ui/control-slab-gate-watercolor-v10.webp');

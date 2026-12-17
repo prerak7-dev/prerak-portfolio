@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCoresCompositionLayout } from '../hooks/useCoresCompositionLayout.js';
 import { changeTextContent } from '../utils/changeTextContent.js';
-import { caseStudyMoonAsset } from '../data/caseStudyArt.js';
-import { APPEARANCE_IDS } from '../data/themeAppearance.js';
 import { coreReadings } from '../data/coreReadings.js';
+import { SatelliteGlobe } from './SatelliteGlobe.jsx';
 
 const cores = coreReadings.slice(0, 3);
 const satellites = coreReadings.slice(3);
@@ -34,13 +33,7 @@ function CoreSatellites({ theme, isActive, selected, onSelect, onLeave, onBlur }
             onFocus={event => onSelect(cores.length + index, event.currentTarget)} onBlur={onBlur}
             onClick={event => onSelect(cores.length + index, event.currentTarget)}>
             <span className="core-moon-assembly" aria-hidden="true">
-              <span className="core-atlas-moon" data-live-contour-art data-live-contour-follow>
-                {isActive && APPEARANCE_IDS.map(appearance =>
-                  <span key={appearance} className="case-miniature-skin" data-live-contour-appearance={appearance}
-                    data-current={appearance === theme}>
-                    <img src={`${import.meta.env.BASE_URL}${caseStudyMoonAsset(appearance)}`} alt="" width="108" height="108" draggable="false" />
-                  </span>)}
-              </span>
+              <SatelliteGlobe className="core-atlas-moon" group="cores" index={index} appearance={theme} active={isActive} />
               <svg className="core-moon-caption" viewBox="0 0 140 140" data-contour-visual data-contour-follow data-chapter-flight-label>
                 <text textAnchor="middle"><textPath href="#core-moon-crown-arc" startOffset="50%">{name}</textPath></text>
                 <text className="core-moon-caption-greek" textAnchor="middle"><textPath href="#core-moon-heel-arc" startOffset="50%">{greek}</textPath></text>

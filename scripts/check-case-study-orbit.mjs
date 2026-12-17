@@ -89,16 +89,19 @@ try {
       await themeToggle.click();
       await page.waitForFunction(() => document.querySelectorAll('.case-miniature[data-live-contour-active]').length === 3);
       const spin = await page.evaluate(async () => {
-        const skins = [...document.querySelectorAll('.case-miniature-skin[data-live-contour-role] img')];
-        const read = () => skins.map(img => getComputedStyle(img).transform);
+        const skins = [...document.querySelectorAll('.satellite-globe-skin[data-live-contour-role] canvas')];
+        const read = () => skins.map(canvas => Array.from(canvas.getContext('2d').getImageData(64, 64, 32, 32).data));
         const start = read();
         await new Promise(resolve => setTimeout(resolve, 130));
         const end = read();
-        return { start, end, frozenCopy: !!document.querySelector('.text-contour-ghosts .case-miniature') };
+        return {
+          changed: start.map((skin, i) => skin.some((pixel, j) => pixel !== end[i][j])),
+          painted: skins.every(canvas => canvas.hasAttribute('data-globe-painted')),
+          frozenCopy: !!document.querySelector('.text-contour-ghosts .case-miniature'),
+        };
       });
-      assert(spin.start.length === 6 && spin.start.every((angle, index) => angle !== 'none' && angle !== spin.end[index])
-        && spin.start.every((angle, index) => index % 2 === 0 ? angle === spin.start[index + 1] : true)
-        && !spin.frozenCopy, `Project moons must share a continuous live spin: ${JSON.stringify(spin)}`);
+      assert(spin.changed.length === 6 && spin.changed.every(Boolean) && spin.painted && !spin.frozenCopy,
+        `Both project surfaces must turn during the live contour: ${JSON.stringify(spin)}`);
       await page.waitForFunction(() => !document.querySelector('.case-miniature[data-live-contour-active]'));
       await themeToggle.click();
       await page.waitForFunction(() => document.querySelector('.case-miniature[data-live-contour-active]'));
