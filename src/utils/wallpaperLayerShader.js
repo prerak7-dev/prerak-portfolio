@@ -85,14 +85,19 @@ export const WALLPAPER_LAYERS_GLSL = `
       if (caseFocus > 0.) {
         vec2 local = (point - caseDestination.xy) / caseDestination.zw;
         orbitPoint = caseOrigin.xy + local * caseOrigin.zw;
-        float phase = mod(uActorTime * .135, 6.2831853);
-        vec4 face = readPainting(sky, .5 + rotatePaint(local, phase) * .476);
-        // The paint turns, but the soft light on the reading area stays put.
-        // Preserve the seasonal pigment instead of mapping it to a gray ramp.
-        float wash = 1. - smoothstep(.84, 1.025, length(local));
-        float light = dot(face.rgb, vec3(.2126, .7152, .0722));
-        vec3 nightInk = face.rgb / (1. + 4.9 * wash * light);
-        vec3 dayInk = mix(face.rgb, vec3(1., .99, .975), .25 * wash);
+        // The painted silhouette stays registered to the rail. The globe
+        // turns underneath it, independently of the fixed reading light.
+        float radius = length(local);
+        vec4 face = readPainting(sky, .5 + local * .476);
+        vec3 normal = meridianGlobeNormal(local, radius);
+        vec3 stone = texture2D(eclipse, meridianGlobeUv(normal, uActorTime * .055)).rgb;
+        float sunward = smoothstep(-.55, .95, dot(normal, vec3(-.65, .57, .5)));
+        float shade = mix(.38, .62, caseLight) + sunward * mix(.88, .5, caseLight);
+        vec3 pigment = mix(stone * shade, face.rgb, smoothstep(.89, .995, radius));
+        float wash = 1. - smoothstep(.82, 1., radius);
+        float light = dot(pigment, vec3(.2126, .7152, .0722));
+        vec3 nightInk = pigment / (1. + 4.9 * wash * light);
+        vec3 dayInk = mix(pigment, vec3(1., .99, .975), .25 * wash);
         caseInk = mix(nightInk, dayInk, caseLight);
         faceCoverage = face.a * transfer;
       }
@@ -113,6 +118,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       float left = landscape ? readPainting(shoreMatte, leftPoint).r : 0.;
       float right = landscape ? readPainting(shoreMatte, rightPoint).g : 0.;
       float terrain = 0.;
+      vec4 lunarSurface = vec4(0.);
       paintCoverage = pose > 0. || caseFocus > 0. ? 1. : orbit;
       color = readPainting(paper, point).rgb;
       if (deltaEncoding > .5) color = decodeWallpaperPaper(color, readPainting(original, point).rgb, deltaEncoding);
@@ -139,12 +145,17 @@ export const WALLPAPER_LAYERS_GLSL = `
         if (moon > 0.) {
           orbit = moon;
           orbitDepth = .14;
-          // Rotate the pigment and its coverage at the same source point.
-          // This keeps the painted rim attached through the full revolution.
+          // Keep the original painted limb and its parallax. Only the surface
+          // turns, beneath a fixed light shared by both chronology chapters.
+          orbitPoint = valleyPoint;
           vec2 local = (valleyPoint - moonRegion.xy) / moonRegion.zw;
-          float phase = mod(uActorTime * mix(uOutgoingActorMotion[1].y, uIncomingActorMotion[1].y, incoming), 6.2831853);
-          orbitPoint = moonRegion.xy + rotatePaint(local, phase) * moonRegion.zw;
-          orbit = readPainting(sceneMatte, orbitPoint).b;
+          float radius = length(local);
+          vec3 sphere = meridianGlobeNormal(local, radius);
+          float phase = uActorTime * mix(uOutgoingActorMotion[1].y, uIncomingActorMotion[1].y, incoming);
+          vec3 stone = texture2D(eclipse, meridianGlobeUv(sphere, phase)).rgb;
+          float light = smoothstep(-.44, .92, dot(sphere, vec3(.64, .37, .67)));
+          float shade = mix(.40, .60, daylight) + light * mix(.74, .48, daylight);
+          lunarSurface = vec4(stone * shade, moon * (1. - smoothstep(.91, 1., radius)));
         } else if (orbit > 0.) {
           // Pull the ribbon's pigment along its arc. The feathered outer
           // fibers stay on the same plane, rather than being redrawn over it.
@@ -176,6 +187,7 @@ export const WALLPAPER_LAYERS_GLSL = `
         }
       }
       color = overRegisteredPaint(color, original, paper, orbitPoint, orbit, deltaEncoding);
+      color = mix(color, lunarSurface.rgb, lunarSurface.a);
       if (sun > 0.) {
         // The sun sits in front of the satellite and behind the ocean.
         // Turn only the pigment inside its fixed, registered silhouette.

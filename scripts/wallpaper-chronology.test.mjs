@@ -15,6 +15,7 @@ test('every chronology painting has one registered lunar disk and one full lands
       for (const suffix of ['', '/portrait']) {
         const source = `/cinematic/painted-v1/${season}/${mode}${suffix}/chronology.webp`;
         const assets = getWallpaperLayers(source);
+        assert.equal(assets.solarAtlas, `cinematic/satellite-globe-v1/${season}-${mode}.webp`);
         const [cx, cy, rx, ry] = getWallpaperMoon(source);
         const [scene, shore] = await Promise.all([read(assets.sceneMatte), read(assets.matte)]);
         const { width, height } = scene.info;

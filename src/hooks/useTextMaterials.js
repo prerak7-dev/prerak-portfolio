@@ -163,6 +163,9 @@ export function useTextMaterials(ref) {
         freezeAppearance(node, clone);
         const wrapper = document.createElement('div');
         wrapper.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;`;
+        // The clipped wrapper forms a stacking context. Keep frozen mist and
+        // glass behind the outgoing letters, just as in the live chapter.
+        if (node.dataset.contourVisual === 'backing') wrapper.style.zIndex = '-1';
         wrapper.style.clipPath = `inset(${bounds.top - rect.top}px ${rect.right - bounds.right}px ${rect.bottom - bounds.bottom}px ${bounds.left - rect.left}px)`;
         const { width, height } = layoutBox(node);
         const overrides = { position: 'absolute', inset: '0 auto auto 0', margin: '0', 'box-sizing': 'border-box', width: `${width + .02}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', scale: 'none', translate: 'none', rotate: 'none', transform: `scale(${rect.width / width},${rect.height / height})`, 'transform-origin': '0 0', 'mask-image': 'none' };

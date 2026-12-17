@@ -3,6 +3,7 @@ import { caseStudyFaceAsset } from './caseStudyArt.js';
 import { meridianEclipseAsset } from './meridianHome.js';
 import { MERIDIAN_GATE_CONTOURS } from './meridianGateContours.js';
 import { coresGlobeAtlas } from './coresGlobeArt.js';
+import { satelliteGlobeAtlas } from './satelliteGlobeArt.js';
 
 const SCENES = ['home-meridian', 'cores', 'systems', 'chronology', 'field', 'surface'];
 const entry = (key, scene) => {
@@ -23,7 +24,11 @@ const entry = (key, scene) => {
     } : {}),
     ...(scene === 'surface' ? { water: `${paper}-water-delta.webp` } : {}),
     ...(scene === 'cores' ? { solarAtlas: coresGlobeAtlas(appearance) } : {}),
-    ...(scene === 'systems' ? { face: caseStudyFaceAsset(appearance) } : {}),
+    ...(scene === 'chronology' ? { solarAtlas: satelliteGlobeAtlas(appearance) } : {}),
+    ...(scene === 'systems' ? {
+      face: caseStudyFaceAsset(appearance),
+      solarAtlas: meridianEclipseAsset(appearance, key.endsWith('/portrait')),
+    } : {}),
   });
 };
 const LAYERS = new Map(['default', 'fall', 'spring', 'winter'].flatMap(season =>

@@ -1,24 +1,27 @@
 export const careerRecords = [
   {
     id: 'ramapo', marker: 'Ramapo', date: 'Dec 2017 - May 2021',
-    title: 'Student Data Analyst', institution: 'Center for Student Success, Ramapo College',
+    title: 'Student Data Analyst', institution: 'Center for Student Success, Ramapo College of New Jersey',
     place: 'Mahwah, NJ',
     passages: [
-      ['Advising priorities', 'I analyzed academic and non-academic data across departments to guide advising priorities and resource allocation.'],
-      ['Reporting workflows', 'I automated recurring data processing and reports with advanced spreadsheets, macros, and scripts.'],
-      ['Earlier support', 'I explored predictor concepts that combined performance and feedback signals to identify students who might need earlier support.'],
-      ['Making the data useful', 'I presented the findings to academic stakeholders in terms they could use when planning student support.'],
+      ['Early intervention', 'Developed a prototype that combined academic performance and student feedback to help advisors identify students who needed support sooner.'],
+      ['Advising strategy', 'Analyzed academic and non-academic records across departments and recommended where to direct advising time and resources.'],
+      ['Reporting automation', 'Automated recurring data preparation with scripts and spreadsheet macros, reducing manual work on institutional reports.'],
     ],
   },
   {
     id: 'americaneagle', marker: 'Americaneagle.com', date: 'Jul 2021 - Apr 2024',
     title: 'Web Application Developer', institution: 'Americaneagle.com', place: 'Des Plaines, IL',
     passages: [
-      ['Westfield Insurance', 'I helped upgrade Westfield to Sitecore 10.3 using Next.js, Headless/JSS, and GraphQL layout and dictionary APIs.'],
-      ['Personalized authoring', 'I worked on Sitecore CDP and XM Cloud integrations to support personalized content authoring for Westfield.'],
-      ['United Methodist Church', 'I built an extension to purge the CDN cache when editors published content, reducing manual cache work.'],
-      ['Publishing service', 'I set up Sitecore Publishing Service on 10.2 and supported CI/CD and reporting across Sitecore 9 and 10.'],
-      ['Delivery coordination', 'I led estimates, translated client requirements, and coordinated delivery on long-running engagements.'],
+      ['Technical delivery', 'Led project estimation, translated client requirements into engineering tasks, and coordinated releases across distributed teams.'],
+      ['EOS One: Kudos Coin', 'Earned this quarterly award for outstanding performance in week one. Recognized for commitment to excellence, honest communication, and adaptability.', {
+        src: new URL('../assets/eos-one-kudos.png', import.meta.url).href,
+        alt: 'Americaneagle.com Kudos Coin beside the handwritten recognition for Prerak Pandey on the EOS One project.',
+      }],
+      ['United Methodist Church: publishing reliability', 'Built a Sitecore extension that cleared the CDN cache automatically on publication, reducing manual resets and improving release reliability.'],
+      ['Westfield Insurance: headless architecture', 'Used Sitecore JSS and GraphQL to retrieve page layouts and dictionary entries for the Next.js application during the Sitecore 10.3 upgrade.'],
+      ['Westfield Insurance: personalization', 'Contributed to the integration of Sitecore CDP and XM Cloud, enabling editors to tailor content to different audiences.'],
+      ['Publishing infrastructure', 'Configured Sitecore Publishing Service and its companion module on Sitecore 10.2. Supported CI/CD and deployment reporting across Sitecore 9 and 10.'],
     ],
   },
 ];
@@ -29,11 +32,11 @@ export const leadershipRecords = [
     institution: 'St Xaviers Sports Club', place: 'Kathmandu, Nepal',
   },
   {
-    id: 'orientation', date: '2019 - 2021', title: 'Peer Facilitator / Orientation Leader',
+    id: 'orientation', date: '2019 - 2021', title: 'Peer Facilitator & Orientation Leader',
     institution: 'Ramapo College of New Jersey',
   },
   {
-    id: 'sigma-alpha-pi', date: '2019 - 2021', title: 'Chapter President (Founding)',
+    id: 'sigma-alpha-pi', date: '2019 - 2021', title: 'Founding Chapter President',
     institution: 'The National Society of Leadership and Success, Sigma Alpha Pi',
     campus: 'Ramapo College of New Jersey',
   },
@@ -41,9 +44,10 @@ export const leadershipRecords = [
 
 export const degreeRecord = {
   id: 'computer-science', marker: 'Ramapo College', date: 'Jun 2021',
-  title: 'B.S. in Computer Science', institution: 'Ramapo College of New Jersey', place: 'Mahwah, NJ',
+  title: 'Bachelor of Science in Computer Science', institution: 'Ramapo College of New Jersey', place: 'Mahwah, NJ',
   passages: [
-    ['Study put to work', 'At Ramapo\'s Center for Student Success, I applied my computing studies to advising.'],
-    ['From records to decisions', 'I automated reports and analyzed student data to help advisors prioritize outreach.'],
+    ['Applied computer science', 'Evaluated whether student feedback could signal a need for academic support before grades declined.'],
+    ['Campus leadership', 'Served as founding president of Ramapo\'s Sigma Alpha Pi chapter of the National Society of Leadership and Success.'],
+    ['Peer mentorship', 'Guided incoming students through the transition to college as a peer facilitator and orientation leader.'],
   ],
 };

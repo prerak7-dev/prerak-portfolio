@@ -9,7 +9,7 @@ import { createTextContourRenderer } from '../utils/textContourRenderer.js';
 import { contourOverhang, findTextTargets } from '../utils/textTargets.js';
 import { claimTextMask, releaseTextMask } from '../utils/textMaskOwnership.js';
 import { beginTracerContourTransition, maskTracerContourTransition, finishTracerContourTransition } from '../utils/tracerContourTransition.js';
-import { homeTextChoreography, TEXT_ENTRY_MS } from '../utils/textChoreography.js';
+import { homeTextChoreography, TEXT_CONTENT_ENTRY_MS, TEXT_ENTRY_MS } from '../utils/textChoreography.js';
 import { CHAPTER_RAIL_FLIGHT_MS, shapePassageProgress } from '../utils/cinematicTiming.js';
 import { chapterSatelliteDuration, chapterSatelliteTiming, coresCaptionEntry, createChapterSatelliteJourney } from '../utils/chapterSatelliteFlight.js';
 import { railJourneyKeyframes } from '../utils/chapterRailLayout.js';
@@ -29,6 +29,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
   const rendererRef = useRef(null);
   const heldChapterMasks = useRef(null);
   const interruptedHome = useRef(null);
+  const readingAmount = useRef(1);
   const passageFlightMs = useRef(CHAPTER_RAIL_FLIGHT_MS);
   const tracerOwner = useRef(Symbol('chapter-tracers'));
 
@@ -59,6 +60,15 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const satellites = [...root.querySelectorAll('.archive-scene[aria-hidden="false"] [data-chapter-satellite]')];
     const captions = satellites.map(node => node.querySelector('[data-chapter-flight-label]'));
     const coreCaptionFlight = copy.index === 1 && !exiting;
+    const reading = root.querySelector('.archive-scene[aria-hidden="false"] .chronicle-reading:not([hidden])');
+    const duration = satellites.length ? chapterSatelliteDuration(exiting, flightMs, coreCaptionFlight ? captions.length : 0)
+      : exiting ? 650 : homeEntry ? homeTextChoreography(0, copy.initial).duration : TEXT_ENTRY_MS;
+    const readingDeparture = exiting && reading && readingAmount.current < 1 ? readingAmount.current : null;
+    let readingStartedAt;
+    if (reading && !exiting) {
+      readingAmount.current = 0;
+      reading.setAttribute('data-chronicle-awaiting', '');
+    }
     const offsets = () => satellites.map(node => {
       const transform = getComputedStyle(node).transform;
       const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform);
@@ -101,6 +111,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     };
     const finish = () => {
       if (disposed) return;
+      reading?.removeAttribute('data-chronicle-awaiting');
+      readingAmount.current = 1;
       heldChapterMasks.current?.();
       heldChapterMasks.current = null;
       if (exiting) {
@@ -163,6 +175,18 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           });
         }
       }
+      if (reading && !exiting) {
+        // The degree moon is painted into the scene: its label uses the main
+        // text clock. Experience has a longer, flight-bound caption clock.
+        const passage = getThemeContourTransition();
+        if (elapsed >= duration && !(passage.active && passage.kind === 'chapter')) readingStartedAt ??= elapsed;
+        const phase = readingStartedAt === undefined ? 0 : (elapsed - readingStartedAt) / TEXT_CONTENT_ENTRY_MS;
+        readingAmount.current = shapePassageProgress(phase);
+        renderer.draw(readingAmount.current, 'chronicle-reading');
+        reading.toggleAttribute('data-chronicle-awaiting', phase <= 0);
+      } else if (readingDeparture !== null) {
+        renderer.draw(readingDeparture * (1 - progress), 'chronicle-reading');
+      }
       if (!homeEntry) return;
       const timing = homeTextChoreography(elapsed, copy.initial);
       for (const channel of ['identity', 'role', 'motto']) renderer.draw(timing[channel], channel);
@@ -179,11 +203,15 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       const renderer = rendererRef.current;
       const targets = findTextTargets(root).filter(node => !identity?.contains(node));
       targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter) [data-contour-visual]'));
+      // One mask includes the glass, controls, photo and copy, with no
+      // independent early reveal of the carousel chrome.
+      if (reading) targets.push(reading);
       if (role) targets.push(role);
       if (identity) targets.push(identity);
       for (const node of targets) {
         if ((!copy.initial && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;
-        if (node.hasAttribute('data-chapter-flight-label')) continue;
+        if (node !== reading && reading?.contains(node)) continue;
+        if (node.closest('[data-chapter-flight-label]')) continue;
         if (node.closest('.archive-scene[aria-hidden="true"]')) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
@@ -192,10 +220,12 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         const sy = rect.height / (node.offsetHeight || rect.height);
         const homeFace = homeEntry || homeDeparture ? homeChannel(node) : 'default';
         const retreating = homeDeparture && homeFace !== 'default';
-        const channel = node === identity ? 'identity' : retreating ? `${homeFace}-departure` : homeFace;
+        const stagedReading = node === reading && (!exiting || readingDeparture !== null);
+        const channel = stagedReading ? 'chronicle-reading' : node === identity ? 'identity' : retreating ? `${homeFace}-departure` : homeFace;
         // Home anchors translate with the painting. Move the baked contour
         // with the text instead of chasing its fractional screen position.
-        const mask = renderer.mask(rect, exiting && !retreating ? 'outgoing' : 'incoming', sx, sy, channel, false, Math.max(4, contourOverhang(node)));
+        const mask = renderer.mask(rect, exiting && !retreating && !stagedReading ? 'outgoing' : 'incoming', sx, sy, channel, false,
+          node === reading ? 64 : Math.max(4, contourOverhang(node)));
         saved.set(node, mask);
         claimTextMask(node, maskOwner, mask);
       }
@@ -270,15 +300,13 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         rendererRef.current ??= createTextContourRenderer();
         configure();
         root.dataset.chapterCopyReady = 'true';
-        const duration = satellites.length ? chapterSatelliteDuration(exiting, flightMs, coreCaptionFlight ? captions.length : 0)
-          : exiting ? 650 : homeEntry ? homeTextChoreography(0, copy.initial).duration : TEXT_ENTRY_MS;
         const tick = now => {
           elapsed = now - startedAt;
           progress = shapePassageProgress(elapsed / (exiting ? 650 : TEXT_ENTRY_MS));
           draw();
           root.dataset.chapterCopyProgress = progress.toFixed(3);
           const running = exiting && flights.length ? departureAt === undefined || now - departureAt < flightMs : elapsed < duration;
-          if (running) frame = requestAnimationFrame(tick);
+          if (running || (reading && !exiting && readingAmount.current < 1)) frame = requestAnimationFrame(tick);
           else finish();
         };
         frame = requestAnimationFrame(tick);
@@ -302,7 +330,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           satellites[index].style.setProperty('--satellite-flight-y', `${y}px`);
         });
         const held = homeEntry ? [...saved].filter(([node]) => homeChannel(node) !== 'default')
-          : captions.filter(node => saved.has(node)).map(node => [node, saved.get(node)]);
+          : [...captions, reading].filter(node => saved.has(node)).map(node => [node, saved.get(node)]);
         if (homeEntry && held.length) interruptedHome.current = homeTextChoreography(elapsed, copy.initial);
         held.forEach(([node]) => saved.delete(node));
         if (held.length) heldChapterMasks.current = nextMasks => {
@@ -317,6 +345,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       restoreMasks();
       if (exiting || reduced.matches || latest.current.activeIndex === copy.index) resetSatellites();
       if (copy.phase === 'exiting' || reduced.matches) {
+        reading?.removeAttribute('data-chronicle-awaiting');
         revealStagedNodes();
       }
       delete root.dataset.chapterCopyProgress;

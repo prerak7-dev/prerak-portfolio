@@ -703,7 +703,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           .then(async ([backing, matte, sceneMatte, sky, clean, eclipse, gateContour]) => {
             if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
               || ((entry.sky || entry.water) && !sky?.naturalWidth)
-              || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))) {
+              || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))
+              || (entry.solarAtlas && !eclipse?.naturalWidth)) {
               if (!disposed) wallpaperTextures.set(entry, null);
               return null;
             }
@@ -759,6 +760,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms[`u${side}SceneMatte`].value = textures?.sceneMatte ?? null;
       material.uniforms[`u${side}Sky`].value = textures?.sky ?? null;
       material.uniforms[`u${side}Eclipse`].value = textures?.eclipse ?? null;
+      material.uniforms[`u${side}EclipseDaylight`].value = Number(isLightAppearance(appearance));
       if (side === 'Outgoing') material.uniforms.uGateContour.value = textures?.gateContour ?? null;
       if (textures?.eclipse && entry.eclipse) {
         const returning = side === 'Incoming' && themeTransition.active && themeTransition.kind === 'chapter'
@@ -769,7 +771,6 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         const rise = returning ? 1 : Math.min(smootherStep(Number(wallpaperRoot?.dataset.meridianRise ?? 0)),
           smootherStep((now - eclipseFirstRiseAt) / 500));
         material.uniforms[`u${side}EclipseRise`].value = rise;
-        material.uniforms[`u${side}EclipseDaylight`].value = Number(isLightAppearance(appearance));
         if (side === 'Outgoing') {
           canvas.dataset.eclipseRise = rise.toFixed(4);
           canvas.dataset.eclipseTurn = material.uniforms.uEclipseTurn.value.toFixed(4);

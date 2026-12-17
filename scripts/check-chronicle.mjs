@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
 const { chromium, devices } = require('playwright');
+const sharp = require('sharp');
 const browser = await chromium.launch({
   executablePath: process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : undefined,
 });
@@ -21,10 +22,33 @@ try {
     const page = await browser.newPage({ ...viewport, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.text().includes('Shader Error')) errors.push(message.text()); });
     await page.addInitScript(theme => localStorage.setItem('aegis-theme', theme), theme);
     await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4194/prerak-portfolio/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('.chapter-rail')?.dataset.entryPhase === 'complete', null, { timeout: 60000 });
     await page.getByRole('tab', { name: 'Home', exact: true }).waitFor();
+    if (name === 'desktop') {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.evaluate(() => {
+        window.readerEntries = {};
+        function sampleEntry() {
+          const viewport = document.querySelector('.archive-viewport');
+          const chapter = document.querySelector('.archive-scene.active .chronicle-chapter');
+          if (chapter && viewport.dataset.chapterCopyPhase === 'entering' && viewport.dataset.chapterCopyReady) {
+            const entry = window.readerEntries[chapter.dataset.chronicle] ??= {};
+            const reader = chapter.querySelector('.chronicle-reading');
+            const labels = [...chapter.querySelectorAll('[data-chapter-flight-label]')];
+            const ready = labels.length ? labels.every(label => label.dataset.satelliteEntryAmount === '1.000')
+              : viewport.dataset.chapterCopyProgress === '1.000';
+            if (getComputedStyle(reader).visibility === 'hidden') entry.waited = true;
+            else if (!ready) entry.early = true;
+            else if (reader.style.maskImage) entry.dissolved = true;
+          }
+          requestAnimationFrame(sampleEntry);
+        }
+        sampleEntry();
+      });
+    }
     const navigate = async title => {
       const tab = page.getByRole('tab', { name: title, exact: true });
       if (name === 'landscape' && !await tab.count()) {
@@ -33,6 +57,23 @@ try {
       await tab.click();
       await page.getByRole('heading', { name: title, exact: true }).waitFor();
       await page.waitForFunction(() => document.querySelector('.archive-viewport.chapter-settled')?.dataset.chapterCopyPhase === 'idle');
+      if (name === 'desktop' && ['Experience', 'Education'].includes(title)) {
+        const entry = await page.evaluate(key => window.readerEntries[key], title.toLowerCase());
+        assert.deepEqual(entry, { waited: true, dissolved: true }, `${title} should reveal its reader after labels settle`);
+        const mist = page.locator('.archive-scene.active .chronicle-mist');
+        const original = await mist.evaluate(el => getComputedStyle(el).backgroundImage);
+        await page.getByRole('switch', { name: 'Light appearance' }).click();
+        await page.waitForFunction(original => {
+          const frozen = document.querySelector('.text-contour-ghosts .chronicle-mist');
+          const live = document.querySelector('.archive-scene.active .chronicle-mist');
+          const backings = [...document.querySelectorAll('.archive-scene.active [data-contour-visual="backing"]')]
+            .filter(el => el.checkVisibility({ visibilityProperty: true }));
+          return frozen && getComputedStyle(frozen).backgroundImage === original &&
+            getComputedStyle(live).backgroundImage !== original &&
+            backings.length >= 3 && backings.every(el => el.style.maskImage);
+        }, original);
+        await page.waitForFunction(() => !document.querySelector('.archive-viewport').dataset.textDissolving);
+      }
     };
     const inView = node => node.evaluate(el => {
       const { left, right, top, bottom } = el.getBoundingClientRect();
@@ -40,7 +81,6 @@ try {
     });
 
     await navigate('Experience');
-    if (name === 'desktop') await page.emulateMedia({ reducedMotion: 'no-preference' });
     const career = page.locator('#experience-passage');
     const jobs = page.getByRole('list', { name: 'Professional' });
     const leadership = page.getByRole('list', { name: 'Leadership' });
@@ -79,15 +119,29 @@ try {
     await career.getByRole('heading', { name: 'Web Application Developer' }).waitFor();
     await page.screenshot({ path: `${screenshots}/${name}-professional.png` });
     const next = career.getByRole('button', { name: 'Next passage' });
-    if (await next.isVisible() && await next.isEnabled()) {
-      await next.click();
-      await page.waitForFunction(() => document.querySelector('#experience-passage [data-contour-reading]')?.dataset.readingPage === '1');
-    }
+    assert.equal(await career.locator('.chronicle-dots button').count(), 6);
+    await next.click();
+    const photo = career.getByRole('button', { name: 'View photo: EOS One: Kudos Coin' });
+    await photo.waitFor();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#experience-passage .chronicle-passage[data-position="0"]')).transform === 'none');
+    await page.screenshot({ path: `${screenshots}/${name}-recognition.png` });
+    await photo.click();
+    const viewer = page.getByRole('dialog', { name: 'EOS One: Kudos Coin' });
+    const image = viewer.getByRole('img');
+    await image.evaluate(img => img.decode());
+    assert(await inView(image));
+    await page.screenshot({ path: `${screenshots}/${name}-coin.png` });
+    if (name === 'desktop') await page.keyboard.press('Escape');
+    else await viewer.getByRole('button', { name: 'Close photo' }).click();
+    await viewer.waitFor({ state: 'hidden' });
+    await photo.waitFor();
+    await career.getByRole('button', { name: 'Previous passage' }).click();
+    await career.getByRole('heading', { name: 'Technical delivery' }).waitFor();
     await dismiss();
     for (const [title, content] of [
       ['President', ['St Xaviers Sports Club', 'Kathmandu, Nepal', '2014 - 2016']],
-      ['Peer Facilitator / Orientation Leader', ['Ramapo College of New Jersey', '2019 - 2021']],
-      ['Chapter President (Founding)', ['The National Society of Leadership and Success, Sigma Alpha Pi', 'Ramapo College of New Jersey', '2019 - 2021']],
+      ['Peer Facilitator & Orientation Leader', ['Ramapo College of New Jersey', '2019 - 2021']],
+      ['Founding Chapter President', ['The National Society of Leadership and Success, Sigma Alpha Pi', 'Ramapo College of New Jersey', '2019 - 2021']],
     ]) {
       await leadership.getByRole('button', { name: title, exact: false }).first().click();
       await career.getByRole('heading', { name: title, exact: true }).waitFor();
@@ -101,20 +155,38 @@ try {
     }
     await jobs.getByRole('button', { name: /Ramapo/ }).click();
     await career.getByRole('heading', { name: 'Student Data Analyst' }).waitFor();
-    await career.locator('[data-contour-reading]').waitFor();
+    assert.equal(await career.locator('.chronicle-dots button').count(), 3);
     await dismiss();
 
     await navigate('Education');
     const degree = page.locator('#education-passage');
     const moon = page.getByRole('button', { name: /Ramapo College,? Jun 2021/ });
-    await degree.getByRole('heading', { name: 'B.S. in Computer Science' }).waitFor();
+    await degree.getByRole('heading', { name: 'Bachelor of Science in Computer Science' }).waitFor();
     assert(await inView(degree));
     assert(await inView(moon));
+    assert.equal(await degree.locator('.chronicle-dots button').count(), 3);
     await page.screenshot({ path: `${screenshots}/${name}-education.png` });
+    if (name === 'desktop' || name === 'phone') {
+      if (name === 'phone') await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.waitForFunction(() => document.querySelector('canvas[data-actor-scenes="3"][data-actor-state="looping"]'));
+      const ring = await moon.locator('.chronicle-degree-ring').boundingBox();
+      const size = Math.floor(ring.width * .38);
+      const clip = { x: Math.round(ring.x + (ring.width - size) / 2),
+        y: Math.round(ring.y + (ring.height - size) / 2), width: size, height: size };
+      const sampleMoon = async () => sharp(await page.screenshot({ clip })).greyscale().raw().toBuffer();
+      const a = await sampleMoon();
+      await page.waitForTimeout(850);
+      const b = await sampleMoon();
+      assert(a.some(value => value > 0) && a.some((value, i) => Math.abs(value - b[i]) > 3), 'Moon surface should move');
+    }
+    await degree.getByRole('button', { name: 'Peer mentorship' }).click();
+    await degree.getByRole('heading', { name: 'Peer mentorship' }).waitFor();
+    await degree.locator('.chronicle-carousel').press('ArrowLeft');
+    await degree.getByRole('heading', { name: 'Campus leadership' }).waitFor();
     await moon.click();
     await degree.waitFor({ state: 'hidden' });
     await moon.click();
-    await degree.getByRole('heading', { name: 'B.S. in Computer Science' }).waitFor();
+    await degree.getByRole('heading', { name: 'Bachelor of Science in Computer Science' }).waitFor();
 
     if (name === 'desktop') {
       await navigate('Portfolio Projects');
