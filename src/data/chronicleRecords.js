@@ -43,7 +43,7 @@ export const leadershipRecords = [
 ];
 
 export const degreeRecord = {
-  id: 'computer-science', marker: 'Ramapo College', date: 'Jun 2021',
+  id: 'computer-science', marker: 'Ramapo College', date: 'September 2017 - June 2021',
   title: 'Bachelor of Science in Computer Science', institution: 'Ramapo College of New Jersey', place: 'Mahwah, NJ',
   passages: [
     ['Applied computer science', 'Evaluated whether student feedback could signal a need for academic support before grades declined.'],
