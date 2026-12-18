@@ -23,9 +23,9 @@ function PassagePhoto({ photo, title }) {
   </>;
 }
 
-function PassageArrow({ direction, disabled, step }) {
+export function PassageArrow({ direction, disabled = false, step, noun = 'passage' }) {
   const Icon = direction < 0 ? ChevronLeft : ChevronRight;
-  const label = direction < 0 ? 'Previous passage' : 'Next passage';
+  const label = `${direction < 0 ? 'Previous' : 'Next'} ${noun}`;
   return <button type="button" className="chronicle-arrow" aria-label={label} title={label}
     aria-disabled={disabled} onClick={() => step(direction)}>
     <span className="chronicle-lens" data-contour-visual="glass" aria-hidden="true">

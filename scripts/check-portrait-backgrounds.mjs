@@ -24,7 +24,7 @@ if (!process.argv.includes('--quick')) {
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = [];
 const missing = [];
-const chapters = ['Home', 'Cores', 'Portfolio Projects', 'Experience', 'Education', 'Field Notes', 'Contact'];
+const chapters = ['Home', 'Cores', 'Portfolio Projects', 'Experience', 'Education', 'Hobbies', 'Contact'];
 const selectors = ['.gateway-sequence-preloads img', '.cores-plate img', '.systems-plate img', '.chronology-plate img', '.chronology-plate img', '.field-plate img', '.surface-plate img'];
 const waitIdle = page => page.waitForFunction(() => {
   const viewport = document.querySelector('.archive-viewport');
@@ -50,7 +50,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.archive-viewport')?.dataset.homeIntroStage === 'complete');
     const layout = await page.locator('.cinematic-environment').getAttribute('data-artwork-layout');
     assert.equal(layout, portrait ? 'portrait' : 'landscape');
-    const order = width === 390 ? chapters : ['Home', 'Field Notes'];
+    const order = width === 390 ? chapters : ['Home', 'Hobbies'];
     for (const chapter of order) {
       if (chapter !== 'Home') {
         for (let attempt = 0; attempt < 7 && !(await page.getByRole('tab', { name: chapter, exact: true }).isVisible()); attempt++) {

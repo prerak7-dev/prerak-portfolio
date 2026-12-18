@@ -7,7 +7,7 @@ const sharp = require('sharp');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const chapters = [
   ['Cores', 'cores'], ['Portfolio Projects', 'systems'], ['Experience', 'chronology'],
-  ['Field Notes', 'field'], ['Contact', 'surface'],
+  ['Hobbies', 'field'], ['Contact', 'surface'],
 ];
 
 try {

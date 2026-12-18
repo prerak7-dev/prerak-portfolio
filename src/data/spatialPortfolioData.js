@@ -58,9 +58,9 @@ export const spatialChapters = [
   {
     id: 'personal',
     index: '05',
-    navLabel: 'Field Notes',
+    navLabel: 'Hobbies',
     eyebrow: 'Outside the system',
-    title: 'Photography, writing, and journeys in progress.',
+    title: 'Hobbies',
     guide: 'There was a name in the margin once. Rain took the ink, but not the promise. I still leave that line unwritten.',
   },
   {

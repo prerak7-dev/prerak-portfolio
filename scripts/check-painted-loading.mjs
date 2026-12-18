@@ -67,7 +67,7 @@ try {
   const positions = await sampling;
   assert(positions.at(-1) > 4.8, 'Scrolling must resume after recovery');
   assert(positions.every((position, i) => !i || Math.abs(position - positions[i - 1]) <= .13), 'Recovered backgrounds must not snap forward');
-  await tab('Field Notes', 'personal');
+  await tab('Hobbies', 'personal');
   console.log('PASS: interrupted requests retry, the current painting stays visible, and native scrolling catches up smoothly.');
   const rotation = await blockedImage('**/fall/dark/portrait/field.webp');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -89,7 +89,7 @@ try {
       await page.waitForTimeout(1500);
       assert.equal(await page.locator('.archive-viewport').getAttribute('data-chapter'), 'personal', 'A failed tab request must keep the current chapter painted');
       await page.unroute(unavailablePattern);
-      await tab('Contact', 'contact'); await tab('Field Notes', 'personal');
+      await tab('Contact', 'contact'); await tab('Hobbies', 'personal');
       console.log('PASS: an unavailable chapter retains the current scene and a later tab retry recovers without a reload.');
     }
     for (const appearance of [`${theme}-light`, theme]) {

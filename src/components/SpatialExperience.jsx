@@ -18,7 +18,7 @@ import { useChapterRailEntrance } from '../hooks/useChapterRailEntrance.js';
 import { useChapterRailScroll } from '../hooks/useChapterRailScroll.js';
 import { useContourContentLayout } from '../hooks/useContourContentLayout.js';
 import { useHomeCompositionLayout } from '../hooks/useHomeCompositionLayout.js';
-import { useHomeSoundscape } from '../hooks/useHomeSoundscape.js';
+import { useHomeSoundscape, useSatelliteSound } from '../hooks/useHomeSoundscape.js';
 import { useTextMaterials } from '../hooks/useTextMaterials.js';
 import { useTextBrushHover } from '../hooks/useTextBrushHover.js';
 import { useAdaptiveTextContrast } from '../hooks/useAdaptiveTextContrast.js';
@@ -29,6 +29,7 @@ import { changeTextContent } from '../utils/changeTextContent.js';
 import { ContourCores } from './ContourChapterContent.jsx';
 import { CaseStudyOrbit } from './CaseStudyOrbit.jsx';
 import { ChronicleChapter } from './ChronicleChapter.jsx';
+import { HobbiesChapter } from './HobbiesChapter.jsx';
 import {
   getGatewayTransition,
   subscribeGatewayTransition,
@@ -564,7 +565,6 @@ function SpatialHud({ theme, onThemeChange, onThemeChosen, soundState, onSoundTo
   };
   return (
     <aside className="spatial-hud theme-switcher" aria-label="Theme selector">
-      <div className="theme-switcher-wash" aria-hidden="true" />
       <div className="theme-icon-row" role="group" aria-label="Appearance and sound">
         {spatialThemes.map((item) => {
           const Icon = THEME_ICONS[item.id];
@@ -1375,8 +1375,10 @@ export function SpatialExperience({
   const contentIsVisible = experienceVisible;
   const projectsActive = contentIsVisible && displayedContentIndex === 2;
   const { playCore } = sound;
-  const coresSoundReady = experienceVisible && activeIndex === 1 && displayedContentIndex === 1
+  const soundReady = experienceVisible && activeIndex === displayedContentIndex
     && chapterCopy.phase === 'idle' && !chapterNavigationActive;
+  const coresSoundReady = soundReady && activeIndex === 1;
+  useSatelliteSound(viewportRef, soundReady && sound.state === 'enabled' ? activeIndex : null, theme, portrait, playCore);
   useEffect(() => {
     if (!coresSoundReady) playCore(null, 0, true);
   }, [coresSoundReady, playCore]);
@@ -1400,9 +1402,8 @@ export function SpatialExperience({
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
     <ChronicleChapter kind="experience" active={contentIsVisible && displayedContentIndex === 3} appearance={theme} />,
     <ChronicleChapter kind="education" active={contentIsVisible && displayedContentIndex === 4} appearance={theme} />,
-    ...spatialChapters.slice(5).map(chapter => (
-      <h2 key={chapter.id} className="archive-chapter-title scene-chapter-title">{chapter.navLabel}</h2>
-    )),
+    <HobbiesChapter active={contentIsVisible && displayedContentIndex === 5} title={spatialChapters[5].navLabel} theme={theme} />,
+    <h2 className="archive-chapter-title scene-chapter-title">{spatialChapters[6].navLabel}</h2>,
   ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, coresSoundReady, playCore, theme]);
   const environmentStyle = useMemo(() => {
     const visualAssets = getCinematicAssets(theme, { portrait });

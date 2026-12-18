@@ -154,7 +154,7 @@ try {
     await page.waitForTimeout(120);
     await holdNativePainting(page, '.field-plate img', original);
     await page.evaluate(() => { window.contourAudit = []; });
-    await selectTab(page, 'Field Notes');
+    await selectTab(page, 'Hobbies');
     await assertHeldCover(page, `${width}-chapter`);
     await page.mouse.move(4, height / 2); await page.mouse.wheel(0, 2400);
     await settled(page, 'personal');

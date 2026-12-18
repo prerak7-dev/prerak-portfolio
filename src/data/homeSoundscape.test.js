@@ -22,6 +22,22 @@ test('Home listens to distinct painted subjects in the wide and portrait scenery
   assert.equal(at(500, 936), null, 'The lake has no unsolicited sound; it responds to a ripple');
 });
 
+test('only the Home eclipse carries the orbital bass, in both compositions', () => {
+  assert.equal(at(628, 212).bassHz, 36.71);
+  assert.equal(at(690, 287, true).bassHz, 36.71);
+  assert.equal(at(293, 218).bassHz, undefined);
+  assert.equal(at(80, 461).bassHz, undefined);
+});
+
+test('the distant cloak and mountains sit below the waterfalls without turning down the whole scene', () => {
+  assert.equal(at(80, 461).level, .35);
+  assert.equal(at(221, 454).level, .315);
+  assert.equal(at(79, 680).level, .88 * .89);
+  assert.equal(at(95, 661, true).level, .87 * .89);
+  assert.equal(at(628, 360).level, .57);
+  assert.equal(at(299, 218).level, .43);
+});
+
 test('waterfalls get quieter and less bright with scene distance; active zones follow their painted layer', () => {
   const near = at(79, 680);
   const mid = at(757, 601);

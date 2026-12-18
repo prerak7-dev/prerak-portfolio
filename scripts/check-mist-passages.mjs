@@ -65,8 +65,9 @@ try {
     await page.waitForFunction(() => {
       const canvas = document.querySelector('.cinematic-environment canvas[data-dissolve-material="mist-bank"]');
       return Number(canvas?.dataset.dissolveProgress) > .37
+        && !document.querySelector('.core-reading-layer .core-mist-veil')
         && document.querySelector('.text-contour-ghosts .core-mist-veil')
-        && document.querySelector('.cores-chapter-heading .core-mist-veil')?.style.maskImage.includes('text-contour-')
+        && document.querySelector('.core-sun-name .core-mist-veil')?.style.maskImage.includes('text-contour-')
         && document.querySelector('.archive-viewport')?.dataset.mistThemeReady;
     });
     await page.screenshot({ path: `${output}/${change}-mist.png` });
@@ -88,7 +89,7 @@ try {
   const copy = await page.evaluate(() => window.mistAudit.copy);
   assert.deepEqual(copy, { 'cores:entering': 5, 'cores:exiting': 5, 'projects:entering': 3, 'projects:exiting': 3 });
   assert.deepEqual(errors, []);
-  console.log('PASS: boot and theme mist banks, two masked mist faces, curved labels, and entry/exit masks for all eight satellites.');
+  console.log('PASS: boot and theme mist banks, masked sun labels, bare Cores text, and entry/exit masks for all eight satellites.');
 } finally {
   await browser.close();
 }

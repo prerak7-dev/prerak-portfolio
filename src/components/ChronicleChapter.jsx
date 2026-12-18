@@ -103,6 +103,7 @@ export function ChronicleChapter({ kind, appearance, active }) {
         <ol className="chronicle-stops" aria-labelledby={`roles-${label}`}>
           {records.map((record, index) => <li className="chronicle-stop" key={record.id} data-chapter-satellite data-record={record.id}>
             <button type="button" className="chronicle-marker" aria-pressed={current === record}
+              data-harmony={['hope', 'belief', 'courage', 'kindness', 'love'][offset + index]}
               aria-controls="experience-passage" onClick={event => choose(record, event.currentTarget)}>
               <SatelliteGlobe className="chronicle-globe" group="experience" index={offset + index} appearance={appearance} active={active} />
               <span className="chronicle-marker-copy" data-chapter-flight-label data-contour-overhang="22">
@@ -114,7 +115,7 @@ export function ChronicleChapter({ kind, appearance, active }) {
         </ol>
       </section>
     )) : (
-      <button type="button" className="chronicle-degree-marker" aria-expanded={degreeOpen}
+      <button type="button" className="chronicle-degree-marker" aria-expanded={degreeOpen} data-harmony="knowledge"
         aria-controls="education-passage" onClick={() => toggleDegree(!degreeOpen)}>
         <span className="chronicle-label-mist" data-contour-visual="backing" aria-hidden="true" data-contour-follow />
         <span className="chronicle-degree-ring" aria-hidden="true" />

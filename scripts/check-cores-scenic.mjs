@@ -57,7 +57,7 @@ const inspect = async page => {
       passage: heading.querySelector('p').textContent,
       font: getComputedStyle(heading.querySelector('h2')).fontFamily,
       subtitleFont: getComputedStyle(heading.querySelector('p')).fontFamily,
-      wash: getComputedStyle(heading.querySelector('.core-mist-veil')).filter,
+      wash: scene.querySelector('.core-reading-layer .core-mist-veil') !== null,
       engravings: [...scene.querySelectorAll('.core-sun-engraving')].map(node => node.textContent),
       moons: [...scene.querySelectorAll('.core-satellite')].map(node => ({
         label: node.querySelector('button').getAttribute('aria-label'),
@@ -74,7 +74,7 @@ const inspect = async page => {
   assert.equal(result.title, 'Cores');
   assert.match(result.subtitleFont, /system-ui/);
   assert.match(result.font, /Morrison/);
-  assert.match(result.wash, /blur/);
+  assert.equal(result.wash, false);
   assert.match(result.passage, /^T\.A\. Barron .*The Merlin Saga.*three hold dearest to me\.$/);
   assert.deepEqual(result.engravings, ['Pistis', 'Andreia', 'Thauma']);
   assert.deepEqual(result.moons.map(({ label }) => label), [

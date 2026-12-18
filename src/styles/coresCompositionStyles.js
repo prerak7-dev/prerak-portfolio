@@ -1,5 +1,3 @@
-import { celestialMist } from './celestialMist.js';
-
 export const coresCompositionStyles = `
   .archive-app .archive-viewport .contour-cores {
     --core-ink: var(--type-ink);
@@ -15,14 +13,8 @@ export const coresCompositionStyles = `
     width: var(--core-width); height: var(--core-height); margin: 0;
   }
   .archive-app .archive-viewport .contour-cores :is(.cores-chapter-heading, .core-detail) { height: auto; }
-  .archive-app .archive-viewport .contour-cores :is(.core-ink-wash, footer) { isolation: isolate; z-index: 4; }
-  .core-ink-wash > .core-mist-veil {
-    position: absolute; inset: -39px -76px -44px -62px; z-index: -1; pointer-events: none;
-    background: ${celestialMist('var(--core-mist)').join(',')};
-    background-size: 90% 83%; background-position: center; background-repeat: no-repeat;
-    filter: blur(9px);
-  }
-  .archive-app .archive-viewport .contour-cores :is(.core-ink-wash h2, .core-ink-wash h3, .core-ink-wash p, .core-sun-name) {
+  .archive-app .archive-viewport .contour-cores :is(.cores-chapter-heading, .core-detail, footer) { isolation: isolate; z-index: 4; }
+  .archive-app .archive-viewport .contour-cores :is(.core-reading-layer h2, .core-reading-layer h3, .core-reading-layer p, .core-sun-name) {
     color: var(--core-ink) !important; text-shadow: none !important;
     -webkit-text-fill-color: currentColor !important;
   }
@@ -96,15 +88,6 @@ export const coresCompositionStyles = `
   .archive-app .archive-viewport .core-sun:focus-visible { outline: 1px solid var(--type-accent); outline-offset: 4px; }
   .archive-app .archive-viewport .core-detail { display: grid; gap: 5px; pointer-events: none; }
   .core-reading-layer { display: contents; }
-  .core-detail > .core-mist-veil {
-    --reading-mist: color-mix(in srgb, var(--core-paper) 96%, transparent);
-    inset: -27px -39px -30px -36px;
-    filter: none;
-    background:
-      radial-gradient(ellipse 49% 36% at 50% 37%, var(--reading-mist) 47%, transparent 100%),
-      radial-gradient(ellipse 49% 36% at 50% 63%, var(--reading-mist) 46%, transparent 100%),
-      radial-gradient(ellipse 39% 43% at 41% 52%, color-mix(in srgb, var(--core-paper) 58%, transparent) 33%, transparent 100%);
-  }
   .core-detail-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
   .archive-app .archive-viewport .contour-cores .core-detail-heading h3 {
     font: 400 23px/1.1 var(--core-heading-font) !important; margin: 0; text-transform: none;
@@ -191,7 +174,6 @@ export const coresCompositionStyles = `
   .contour-cores[data-short="true"][data-portrait="false"] .core-reading-layer[data-open="true"] .cores-chapter-heading {
     visibility: hidden;
   }
-  .contour-cores:is([data-short="true"], [data-portrait="true"]) .core-detail > .core-mist-veil { inset-inline: -26px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] .core-sun-name { font-size: 22px; }
   .archive-app .archive-viewport .contour-cores[data-short="true"] footer { display: none; }
   @media (max-width: 600px) and (orientation: portrait) {

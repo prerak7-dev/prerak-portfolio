@@ -87,7 +87,7 @@ try {
       await check(page, theme);
     }
   }
-  for (const [label, chapter] of [['Cores', 'cores'], ['Portfolio Projects', 'projects'], ['Experience', 'professional'], ['Education', 'education'], ['Field Notes', 'personal'], ['Contact', 'contact']]) {
+  for (const [label, chapter] of [['Cores', 'cores'], ['Portfolio Projects', 'projects'], ['Experience', 'professional'], ['Education', 'education'], ['Hobbies', 'personal'], ['Contact', 'contact']]) {
     await page.getByRole('tab', { name: label, exact: true }).click();
     await page.waitForFunction(chapter => document.querySelector('.archive-viewport').dataset.chapter === chapter, chapter);
     await idle(page);

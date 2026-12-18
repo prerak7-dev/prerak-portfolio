@@ -57,10 +57,15 @@ const withinScope = (node, scope) => !scope || (typeof scope === 'string' ? node
 function freezeAppearance(source, clone) {
   const originals = [source, ...source.querySelectorAll('*')];
   const copies = [clone, ...clone.querySelectorAll('*')];
+  const freezePose = source.hasAttribute('data-contour-freeze-pose');
   originals.forEach((original, index) => {
     const copy = copies[index];
     const style = getComputedStyle(original);
     for (const property of APPEARANCE_PROPERTIES) copy.style.setProperty(property, style.getPropertyValue(property), 'important');
+    if (freezePose && original !== source) {
+      copy.style.setProperty('transform', style.transform, 'important');
+      copy.style.setProperty('visibility', style.visibility, 'important');
+    }
     copy.removeAttribute('id');
     if (copy instanceof HTMLAnchorElement) copy.removeAttribute('href');
     copy.removeAttribute('aria-live');

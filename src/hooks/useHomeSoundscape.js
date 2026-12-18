@@ -8,10 +8,81 @@ import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js'
 import { createHomeAudioMix } from '../utils/homeAudioMix.js';
 import { isScenicTap } from '../utils/scenicDiscoveries.js';
 import { GATE_WALLPAPER_DEPTH } from '../utils/wallpaperMotion.js';
+import { caseStudySurface, onCaseStudySurface } from '../data/caseStudyArt.js';
+import { caseStudyLens } from '../state/caseStudyLens.js';
+import { isLightAppearance } from '../data/themeAppearance.js';
+import { educationMoon } from '../utils/chronicleLayout.js';
 
 const CONTROLS = 'button,a,input,select,textarea,[role="dialog"],.archive-header,.chapter-rail,.spatial-hud,.spatial-lore-guide,.scenic-text';
 const sceneSurface = target => target instanceof Element && (!target.closest(CONTROLS) || target.closest('.gate-seal-control'));
 const touchCueMs = 2650;
+
+// Cores owns its own selection choreography. The other three chapters use
+// the same choir, including the two large bodies painted into the wallpaper.
+export function useSatelliteSound(ref, chapter, theme, portrait, play) {
+  useEffect(() => {
+    if (![2, 3, 4].includes(chapter)) return;
+    const root = ref.current;
+    const image = root.querySelector(chapter === 2 ? '.systems-plate .environment-living-layer img'
+      : '.chronology-plate .environment-living-layer img');
+    let projection, release, active;
+    const invalidate = () => { projection = null; };
+    const cue = (name, x) => {
+      if (active === name) return;
+      clearTimeout(release);
+      active = name;
+      play(name, name ? x / innerWidth - .5 : 0);
+    };
+    const quiet = () => cue(null);
+    const sample = event => {
+      const button = event.target.closest('[data-harmony]');
+      if (button) {
+        if (active !== button.dataset.harmony) {
+          const rect = button.getBoundingClientRect();
+          cue(button.dataset.harmony, rect.left + rect.width / 2);
+        }
+        return;
+      }
+      if (chapter === 4 || !sceneSurface(event.target)
+        || event.target.closest('.chronicle-reading, .case-engraving')) return quiet();
+      const { clientX: x, clientY: y } = event;
+      projection ??= readSceneImageProjection(image,
+        getSceneCoverProjection(innerWidth, innerHeight, getSceneAspectRatio(portrait)), innerWidth);
+      if (chapter === 2) {
+        const surface = caseStudyLens.getSurface() ?? caseStudySurface(innerWidth, innerHeight, projection,
+          portrait, isLightAppearance(theme), caseStudyLens.sample(performance.now()));
+        if (onCaseStudySurface(surface, x, y)) return cue('belief', Math.min(surface.x, innerWidth));
+      } else {
+        const moon = educationMoon(innerWidth, innerHeight, theme, portrait, projection);
+        if (Math.hypot(x - moon.x, y - moon.y) < moon.radius) return cue('gratitude', moon.x);
+      }
+      quiet();
+    };
+    const move = event => { if (event.pointerType !== 'touch') sample(event); };
+    const tap = event => {
+      if (event.pointerType !== 'touch') return;
+      sample(event);
+      clearTimeout(release);
+      release = setTimeout(quiet, touchCueMs);
+    };
+    const focus = event => { if (event.target.matches('[data-harmony]:focus-visible')) sample(event); };
+    const leave = event => { if (event.pointerType !== 'touch') quiet(); };
+    const listeners = { pointermove: move, pointerleave: leave, pointercancel: quiet,
+      pointerup: tap, focusin: focus, focusout: quiet };
+    for (const [type, fn] of Object.entries(listeners)) root.addEventListener(type, fn, { passive: true });
+    window.addEventListener('resize', invalidate);
+    window.addEventListener('blur', quiet);
+    image?.addEventListener('load', invalidate);
+    return () => {
+      for (const [type, fn] of Object.entries(listeners)) root.removeEventListener(type, fn);
+      window.removeEventListener('resize', invalidate);
+      window.removeEventListener('blur', quiet);
+      image?.removeEventListener('load', invalidate);
+      clearTimeout(release);
+      play(null, 0, true);
+    };
+  }, [ref, chapter, theme, portrait, play]);
+}
 
 export function useHomeSoundscape(ref, portrait) {
   const [state, setState] = useState('muted');

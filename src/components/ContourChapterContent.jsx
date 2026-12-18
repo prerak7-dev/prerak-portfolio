@@ -111,8 +111,7 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
   const reading = coreReadings[selected];
   return <div ref={ref} data-lenis-prevent data-contour-overhang="24" className={`contour-content contour-cores ${isActive ? 'is-present' : ''}`}>
     <div ref={readingLayerRef} className="core-reading-layer" data-open={Boolean(reading)}>
-      <header className="cores-chapter-heading core-ink-wash">
-        <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
+      <header className="cores-chapter-heading">
         <div className="cores-heading-line">
           <h2 className="archive-chapter-title" data-contour-visual>Cores</h2>
           <nav className="cores-intro-pages" aria-label="Cores introduction">
@@ -125,10 +124,9 @@ export function ContourCores({ isActive, theme, onSoundFocus, onContinue }) {
           <p className="cores-chapter-subtitle" data-contour-visual>{abbreviatedIntro[introPage]}</p>
         </div>
       </header>
-      <section ref={detailRef} className="core-detail core-ink-wash" id="core-details" aria-live="polite" aria-atomic="true"
+      <section ref={detailRef} className="core-detail" id="core-details" aria-live="polite" aria-atomic="true"
         aria-labelledby={reading ? 'core-detail-title' : undefined}>
         {reading && <>
-          <span className="core-mist-veil" aria-hidden="true" data-contour-visual />
           <div className="core-detail-heading">
             <h3 id="core-detail-title" data-contour-visual>{reading.name}</h3>
             <span className="core-detail-greek" data-contour-visual>{reading.greek}</span>

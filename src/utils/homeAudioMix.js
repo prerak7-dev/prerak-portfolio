@@ -6,6 +6,38 @@ const acousticFade = .24;
 const quiet = .002;
 const revisions = { ripple: 3, celestial: 3, waterfall: 4, mountain: 4, thunder: 4, stone: 4 };
 
+// Keep the fundamental centered. A slightly detuned companion and a wide
+// pair of third harmonics swell slowly without restarting a sample loop.
+function orbitalBass(context, bus, hz) {
+  const envelope = context.createGain();
+  envelope.gain.value = 0;
+  envelope.connect(bus);
+  const partials = [
+    [hz, .15, 0], [hz + .17, .047, 0], [hz * 2, .064, 0],
+    [hz * 3 - .13, .036, -.64], [hz * 3 + .13, .036, .64],
+  ].map(([frequency, level, pan]) => {
+    const source = context.createOscillator();
+    const gain = context.createGain();
+    const panner = pan && context.createStereoPanner?.();
+    source.frequency.value = frequency;
+    gain.gain.value = level;
+    source.connect(gain);
+    if (panner) {
+      panner.pan.value = pan;
+      gain.connect(panner).connect(envelope);
+    } else gain.connect(envelope);
+    source.start();
+    return source;
+  });
+  return {
+    gain: envelope.gain,
+    stop() {
+      partials.forEach(source => source.stop());
+      envelope.disconnect();
+    },
+  };
+}
+
 export function createHomeAudioMix(Context, base) {
   const context = new Context();
   const bus = context.createGain();
@@ -51,6 +83,8 @@ export function createHomeAudioMix(Context, base) {
     clearTimeout(track.retire);
     if (!track.source) return;
     track.source.stop();
+    track.bass?.stop();
+    track.bass = null;
     [track.source, track.gain, track.filter, track.panner].forEach(node => node?.disconnect());
     track.source = null;
   };
@@ -61,7 +95,10 @@ export function createHomeAudioMix(Context, base) {
     const stone = track.kind === 'stone';
     const time = stone ? .041 : acousticFade;
     const applied = track.applied;
-    if (Math.abs(level - applied.level) > (stone ? .002 : .005)) update(track.gain.gain, applied.level = level, time);
+    if (Math.abs(level - applied.level) > (stone ? .002 : .005)) {
+      update(track.gain.gain, applied.level = level, time);
+      if (track.bass) update(track.bass.gain, level, .35);
+    }
     if (Math.abs(pan - applied.pan) > .015) panTo(track.panner, applied.pan = pan);
     if (Math.abs(cutoff - applied.cutoff) > 24) update(track.filter.frequency, applied.cutoff = cutoff, stone ? .04 : .23);
     if (Math.abs(rate - applied.rate) > .008) update(track.source.playbackRate, applied.rate = rate, .042);
@@ -76,6 +113,7 @@ export function createHomeAudioMix(Context, base) {
       track.desired = null;
       if (track.source && !track.retire) {
         update(track.gain.gain, 0, kind === 'stone' ? .086 : .31);
+        if (track.bass) update(track.bass.gain, 0, .33);
         track.applied.level = 0;
         track.retire = setTimeout(() => { track.retire = 0; stop(track); }, kind === 'stone' ? 730 : 2000);
       }
@@ -99,6 +137,7 @@ export function createHomeAudioMix(Context, base) {
       if (panner) { gain.connect(panner).connect(bus); panner.pan.value = track.desired.pan ?? 0; }
       else gain.connect(bus);
       source.connect(filter).connect(gain);
+      if (track.desired.bassHz) track.bass = orbitalBass(context, bus, track.desired.bassHz);
       Object.assign(track, { source, gain, filter, panner,
         applied: { level: 0, pan: track.desired.pan ?? 0, cutoff: track.desired.cutoff, rate: 1 } });
       apply(track);

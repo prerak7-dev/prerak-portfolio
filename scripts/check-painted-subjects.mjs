@@ -310,7 +310,7 @@ async function checkAllSubjects() {
   const page = await open('default-light', { width: 1440, height: 900 });
   await measure(page, 0, 'desktop-home');
   for (const [label, id, scene] of [['Cores', 'cores', 1], ['Portfolio Projects', 'projects', 2],
-    ['Education', 'education', 3], ['Field Notes', 'personal', 4], ['Contact', 'contact', 5]]) {
+    ['Education', 'education', 3], ['Hobbies', 'personal', 4], ['Contact', 'contact', 5]]) {
     await chapter(page, label, id); await measure(page, scene, `desktop-${id}`);
   }
   await chapter(page, 'Portfolio Projects', 'projects');
@@ -339,7 +339,7 @@ async function checkAllSubjects() {
   const mobile = await open('spring', { width: 390, height: 844 });
   await measure(mobile, 0, 'portrait-home');
   for (const [label, id, scene] of [['Cores', 'cores', 1], ['Portfolio Projects', 'projects', 2],
-    ['Education', 'education', 3], ['Field Notes', 'personal', 4], ['Contact', 'contact', 5]]) {
+    ['Education', 'education', 3], ['Hobbies', 'personal', 4], ['Contact', 'contact', 5]]) {
     await chapter(mobile, label, id); await measure(mobile, scene, `portrait-${id}`);
   }
   await mobile.setViewportSize({ width: 844, height: 390 });
@@ -360,7 +360,7 @@ async function checkSustainedMotion() {
     const page = await open(theme, viewport);
     let previousTime = 0;
     for (const [label, id, scene] of [['Cores', 'cores', 1], ['Experience', 'professional', 3],
-      ['Education', 'education', 3], ['Field Notes', 'personal', 4], ['Contact', 'contact', 5]]) {
+      ['Education', 'education', 3], ['Hobbies', 'personal', 4], ['Contact', 'contact', 5]]) {
       await chapter(page, label, id);
       const entered = Number(await page.locator(selector).getAttribute('data-actor-time'));
       assert(entered > previousTime, `${id}: chapter entry cannot reset the shared clock`);

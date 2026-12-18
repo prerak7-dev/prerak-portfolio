@@ -4,6 +4,7 @@ import { textMaterialStyles } from './textMaterialStyles.js';
 import { caseStudyStyles } from './caseStudyStyles.js';
 import { coresCompositionStyles } from './coresCompositionStyles.js';
 import { chronicleStyles } from './chronicleStyles.js';
+import { hobbiesStyles } from './hobbiesStyles.js';
 import { chapterTitleStyles } from './chapterTitleStyles.js';
 
 export const spatialStyles = `
@@ -7307,30 +7308,12 @@ export const spatialStyles = `
     border: 0;
     border-radius: 0;
     background: none;
+    filter: none;
     box-shadow: none;
     overflow: visible;
     transform: none;
     scale: 1;
     isolation: isolate;
-    --theme-wash: rgba(105, 102, 93, .48);
-  }
-  .archive-viewport.theme-fall .spatial-hud.theme-switcher { --theme-wash: rgba(110, 78, 72, .48); }
-  .archive-viewport.theme-spring .spatial-hud.theme-switcher { --theme-wash: rgba(78, 102, 89, .48); }
-  .archive-viewport.theme-winter .spatial-hud.theme-switcher { --theme-wash: rgba(84, 101, 113, .48); }
-  .theme-switcher-wash {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-color: var(--theme-wash);
-    background-image: url('${import.meta.env.BASE_URL}cinematic/ui/watercolor-paper-fiber-overlay-v1.webp');
-    background-size: 340px auto;
-    background-blend-mode: soft-light;
-    backdrop-filter: blur(8px);
-    clip-path: polygon(1% 17%, 4% 9%, 12% 12%, 19% 5%, 31% 8%, 42% 3%, 55% 7%, 68% 4%, 79% 8%, 93% 5%, 98% 14%, 96% 29%, 100% 42%, 98% 58%, 100% 76%, 96% 90%, 87% 86%, 75% 96%, 63% 91%, 49% 98%, 36% 93%, 24% 97%, 14% 89%, 3% 94%, 1% 77%, 3% 64%, 0% 45%, 3% 32%);
-    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 18%, #000 80%, transparent);
-    mask-composite: intersect;
-    transition: background-color 900ms ease;
   }
   .theme-switcher .theme-icon-row { display: flex; gap: 6px; }
   .archive-viewport .theme-switcher .theme-icon-row button {
@@ -7903,9 +7886,6 @@ export const spatialStyles = `
     color: #202b34;
     text-shadow: 0 1px 2px rgba(255,255,255,.7);
   }
-  .archive-app[class*="-light"] .spatial-hud.theme-switcher {
-    --theme-wash: rgba(232,235,232,.78);
-  }
   .archive-app[class*="-light"] .theme-icon-row button.active {
     background: rgba(40,54,61,.12);
     color: var(--accent) !important;
@@ -7939,5 +7919,6 @@ export const spatialStyles = `
   }
   ${coresCompositionStyles}
   ${chronicleStyles}
+  ${hobbiesStyles}
   ${chapterTitleStyles}
 `;

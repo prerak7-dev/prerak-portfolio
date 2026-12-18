@@ -48,7 +48,7 @@ try {
   }));
   for (const a of rectangles) assert(a.x >= 15.5 && a.x + a.width <= 1350.5 && a.y >= 81.5 && a.y + a.height <= 572.5);
 
-  await click('Field Notes');
+  await click('Hobbies');
   await flying();
   await page.setViewportSize({ width: 390, height: 844 });
   await settled();

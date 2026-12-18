@@ -10,7 +10,7 @@ const output = 'tmp/chapter-titles';
 const errors = [];
 const failures = [];
 const chapters = [['intro', 'Home'], ['cores', 'Cores'], ['projects', 'Portfolio Projects'], ['professional', 'Experience'],
-  ['education', 'Education'], ['personal', 'Field Notes'], ['contact', 'Contact']];
+  ['education', 'Education'], ['personal', 'Hobbies'], ['contact', 'Contact']];
 const landscape = [[844, 390, 'default'], [568, 320, 'fall-light']];
 const viewports = process.argv.includes('--landscape-only') ? landscape : [[1440, 900, 'default'], [390, 844, 'winter-light'], ...landscape];
 await mkdir(output, { recursive: true });

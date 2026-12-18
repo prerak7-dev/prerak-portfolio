@@ -33,6 +33,16 @@ export const WALLPAPER_LAYERS_GLSL = `
     return daylight > .5 ? 1. - terrain : 1. - smoothstep(${MERIDIAN_NIGHT_TERRAIN_EDGE.join(', ')}, terrain);
   }
 
+  // Translate the painted banks together, with no vertical motion or
+  // per-pixel gusts. The fixed horizon bands clear every seasonal ridge.
+  vec2 cloudPoint(vec2 point, bool tall, float strength) {
+    float sky = tall ? 1. - smoothstep(.35, .415, point.y)
+                     : 1. - smoothstep(.255, .327, point.y);
+    float margin = smoothstep(0., .065, min(point.x, 1. - point.x));
+    float travel = sin(uActorTime * (6.28318530718 / 50.));
+    return point - vec2(travel * (tall ? .023 : .012) * strength * sky * margin, 0.);
+  }
+
   vec3 eclipsePaint(vec3 behind, sampler2D face, vec2 local, float daylight, vec2 pixel) {
     float r = length(local);
     if (r > (daylight > .5 ? 1.16 : ${MERIDIAN_NIGHT_LIMB_END})) return behind;
@@ -148,16 +158,18 @@ export const WALLPAPER_LAYERS_GLSL = `
         else {
           vec2 disc = eclipsePoint(point - shift * ${MERIDIAN_ECLIPSE_DEPTH}, moonRegion, eclipseRise);
           vec2 pixel = 1. / (size * moonRegion.zw);
-          vec3 skyPaint = readPainting(sky, point).rgb;
-          vec3 rearPaint = readPainting(paper, valleyPoint).rgb;
+          // Sample the same native plate for both the drift and parallax.
+          // Subtracting a stationary sky from a moving one leaves grain
+          // around individual brush marks, especially on the night plate.
           if (daylight < .5) {
-            // Replace the registered backdrop, not just the sky pigment; this
-            // keeps atmospheric marks from showing through the night surface.
-            vec3 backdrop = terrain > 0. ? rearPaint + (skyPaint - readPainting(sky, valleyPoint).rgb) * (1. - terrain) : rearPaint;
+            vec2 cloud = cloudPoint(valleyPoint, tall, enabled * uActorStrength);
+            vec3 backdrop = readPainting(paper, cloud).rgb;
             color = mix(backdrop, eclipsePaint(backdrop, eclipse, disc, daylight, pixel), eclipseSkyWeight(terrain, daylight));
           } else {
-            color = eclipsePaint(skyPaint, eclipse, disc, daylight, pixel);
-            if (terrain > 0.) color = rearPaint + (color - readPainting(sky, valleyPoint).rgb) * (1. - terrain);
+            vec2 cloud = cloudPoint(point, tall, enabled * uActorStrength);
+            color = eclipsePaint(readPainting(sky, cloud).rgb, eclipse, disc, daylight, pixel);
+            if (terrain > 0.) color = readPainting(paper, valleyPoint).rgb
+              + (color - readPainting(sky, valleyPoint).rgb) * (1. - terrain);
           }
         }
       } else if (registeredSky) {
@@ -253,12 +265,14 @@ export const WALLPAPER_LAYERS_GLSL = `
     vec4 animated = paintedScene(original, eclipse, actorPoint, seal, angle, incoming, registeredSky, bypassOrbit, vec3(spinCoverage, clothCoverage, solarCoverage), coverage);
     if (homeSky && pose <= 0.) {
       vec2 live = eclipsePoint(point, moonRegion, eclipseRise);
-      if (length(live) < 1.16) {
+      vec2 cloud = cloudPoint(point, tall, enabled * uActorStrength);
+      if (length(live) < 1.16 || cloud.x != point.x) {
         float terrain = readPainting(sceneMatte, point).b;
         float foreground = clamp((readPainting(paper, point).a * 255. - 128.) / 127., 0., 1.);
         float skyCoverage = eclipseSkyWeight(terrain, daylight) * (1. - foreground);
         vec3 behind = daylight > .5 ? readPainting(sky, point).rgb : readPainting(paper, point).rgb;
-        animated.rgb += (eclipsePaint(behind, eclipse, live, daylight, 1. / (size * moonRegion.zw)) - behind) * skyCoverage;
+        vec3 moving = daylight > .5 ? readPainting(sky, cloud).rgb : readPainting(paper, cloud).rgb;
+        animated.rgb += (eclipsePaint(moving, eclipse, live, daylight, 1. / (size * moonRegion.zw)) - behind) * skyCoverage;
         unobscured = skyCoverage;
       }
       // Keep the same presented raster when the pointer settles or leaves.

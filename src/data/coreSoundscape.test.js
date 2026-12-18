@@ -29,3 +29,14 @@ test('each Core has its own quiet, continuous choir loop', () => {
   assert.equal(banks.size, 8);
   assert.equal(coreHarmonyCue(null), null);
 });
+
+test('the bass stays in the low register and shares a pitch class with each choir', () => {
+  const pitches = { belief: 147, courage: 110, wonder: 294, gratitude: 294,
+    knowledge: 330, kindness: 494, hope: 440, love: 147 };
+  for (const name of CORE_VOICE_IDS) {
+    const { bassHz } = coreHarmonyCue(name);
+    assert(bassHz >= 30 && bassHz <= 55);
+    const octaves = Math.log2(pitches[name] / bassHz);
+    assert(Math.abs(octaves - Math.round(octaves)) < .005, name);
+  }
+});
