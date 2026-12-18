@@ -44,19 +44,24 @@ export function PassageCarousel({ title, passages }) {
   }
   const viewport = useRef(null);
   const previous = useRef(page);
+  const camera = useRef(null);
+  useLayoutEffect(() => () => camera.current?.cancel(), []);
   useLayoutEffect(() => {
     if (previous.current === page) return;
     previous.current = page;
     const node = viewport.current;
     const face = node.querySelector('[data-position="0"]');
     const turn = face.getAnimations().find(animation => animation.transitionProperty === 'transform');
+    // Read the current distance before cancelling an interrupted turn.
+    const view = getComputedStyle(node);
+    const scale = parseFloat(view.scale) || 1;
+    camera.current?.cancel();
     if (!turn) return; // Reduced motion, or a switch before the first paint.
     // Pull back as the diagonal comes forward. Both faces share this camera.
-    const camera = node.animate(
-      { scale: [getComputedStyle(node).scale, '.83', '.76', '.83', '1'] },
-      { duration: turn.effect.getTiming().duration, easing: getComputedStyle(node).getPropertyValue('--turn-easing') },
+    camera.current = node.animate(
+      { scale: [scale, Math.min(scale, .83), .76, .83, 1] },
+      { duration: turn.effect.getTiming().duration, easing: view.getPropertyValue('--turn-easing') },
     );
-    return () => camera.cancel();
   }, [page]);
   const touch = useRef(null);
   const lastWheel = useRef(-Infinity);

@@ -35,6 +35,7 @@ import { setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js';
 import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
 import { isLightAppearance } from '../data/themeAppearance.js';
+import { satelliteGold } from '../data/satelliteLight.js';
 import { caseStudyLens } from '../state/caseStudyLens.js';
 import { WALLPAPER_LAYERS_GLSL } from '../utils/wallpaperLayerShader.js';
 import { preloadImageUrl } from '../utils/preloadAssets.js';
@@ -133,6 +134,7 @@ const FRAGMENT_SHADER = `
   uniform sampler2D uOutgoingSky, uIncomingSky;
   uniform sampler2D uOutgoingEclipse, uIncomingEclipse;
   uniform float uOutgoingEclipseDaylight, uIncomingEclipseDaylight;
+  uniform vec4 uOutgoingSunlight, uIncomingSunlight;
   uniform float uOutgoingEclipseRise, uIncomingEclipseRise, uEclipseTurn;
   uniform float uOutgoingLayers, uIncomingLayers;
   uniform float uOutgoingTerrain, uIncomingTerrain;
@@ -424,6 +426,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uOutgoingSky: { value: null }, uIncomingSky: { value: null },
         uOutgoingEclipse: { value: null }, uIncomingEclipse: { value: null },
         uOutgoingEclipseDaylight: { value: 0 }, uIncomingEclipseDaylight: { value: 0 },
+        uOutgoingSunlight: { value: new THREE.Vector4() }, uIncomingSunlight: { value: new THREE.Vector4() },
         uOutgoingEclipseRise: { value: 0 }, uIncomingEclipseRise: { value: 0 }, uEclipseTurn: { value: 0 },
         uOutgoingTerrain: { value: 0 }, uIncomingTerrain: { value: 0 },
         uOutgoingPaperDelta: { value: 0 }, uIncomingPaperDelta: { value: 0 },
@@ -797,19 +800,21 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           if (!className.includes('boot-contour-dissolve')) caseStudyLens.setSurface(null);
         }
       }
-      if (focus > 0.) {
+      if (textures?.face) {
         const light = isLightAppearance(appearance);
         const portrait = image.naturalWidth < image.naturalHeight;
         const { origin } = caseStudyGeometry(width, height, portrait, light);
-        const { x: left, y: top, z: spanX, w: spanY } = material.uniforms[side === 'Outgoing' ? 'uProjection' : 'uIncomingProjection'].value;
-        const offset = material.uniforms.uWallpaperOffset.value;
-        const drift = WALLPAPER_ORBIT_DEPTH * layerStrength * wallpaperReveal(offset.length() * layerStrength);
-        const surface = caseStudySurface(width, height, { left, top, width: spanX, height: spanY },
-          portrait, light, focus, offset.x * drift, offset.y * drift);
-        if (side === 'Outgoing') caseStudyLens.setSurface(surface);
         material.uniforms[`u${side}CaseOrigin`].value.fromArray(origin);
-        material.uniforms[`u${side}CaseDestination`].value.set((surface.x - left) / spanX, (surface.y - top) / spanY, surface.rx / spanX, surface.ry / spanY);
         material.uniforms[`u${side}CaseLight`].value = Number(light);
+        if (focus > 0.) {
+          const { x: left, y: top, z: spanX, w: spanY } = material.uniforms[side === 'Outgoing' ? 'uProjection' : 'uIncomingProjection'].value;
+          const offset = material.uniforms.uWallpaperOffset.value;
+          const drift = WALLPAPER_ORBIT_DEPTH * layerStrength * wallpaperReveal(offset.length() * layerStrength);
+          const surface = caseStudySurface(width, height, { left, top, width: spanX, height: spanY },
+            portrait, light, focus, offset.x * drift, offset.y * drift);
+          if (side === 'Outgoing') caseStudyLens.setSurface(surface);
+          material.uniforms[`u${side}CaseDestination`].value.set((surface.x - left) / spanX, (surface.y - top) / spanY, surface.rx / spanX, surface.ry / spanY);
+        }
       }
       material.uniforms[`u${side}Layers`].value = layerStrength;
       return textures?.clean ?? null;
@@ -820,6 +825,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       // The loader has its own WebGL context. Use the registered first pose
       // there and warm the live atlas in the chapter renderer only.
       const clean = setWallpaperLayers(side, image, enabled && !isBootCanvas, appearance);
+      const [r, g, b] = satelliteGold(appearance);
+      material.uniforms[`u${side}Sunlight`].value.set(r * r, g * g, b * b, enabled ? sceneIndex : -1);
       const portrait = image.naturalHeight > image.naturalWidth;
       material.uniforms[`u${side}DiscoveryContext`].value = enabled ? discoveryContext(sceneIndex, appearance, portrait) : -1;
       const key = `${sceneIndex}:${portrait}:${enabled}`;

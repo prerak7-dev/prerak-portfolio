@@ -217,7 +217,8 @@ export function useTextMaterials(ref) {
         if (!width || !height || !rect.width || !rect.height) continue;
         const masks = [];
         for (const [layer, role] of [[outgoing, 'outgoing'], [incoming, 'incoming']]) {
-          const mask = renderer.mask(rect, role, rect.width / width, rect.height / height, 'live-art');
+          const mask = renderer.mask(rect, role, rect.width / width, rect.height / height, 'live-art', true,
+            layer.classList.contains('satellite-globe-skin') ? Math.ceil(width * .14) : 4);
           claimTextMask(layer, maskOwner, mask);
           masks.push([layer, mask]);
           layer.dataset.liveContourRole = role;

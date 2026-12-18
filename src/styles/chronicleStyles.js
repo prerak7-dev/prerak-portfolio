@@ -236,6 +236,7 @@ export const chronicleStyles = `
     overscroll-behavior: contain;
   }
   .chronicle-window {
+    --turn-duration: 760ms;
     --turn-easing: cubic-bezier(.35,.04,.18,1);
     position: relative; container-type: size;
     perspective: 1250px;
@@ -247,11 +248,13 @@ export const chronicleStyles = `
     padding: 14px 22px; margin: 0;
     transform-origin: center center -50cqw;
     backface-visibility: hidden;
-    transition: transform 760ms var(--turn-easing), visibility 0s;
+    /* Finish the crossfade before perspective culls the receding face. */
+    transition: transform var(--turn-duration) var(--turn-easing),
+      opacity calc(var(--turn-duration) * .57) cubic-bezier(.42,0,.46,1), visibility 0s;
   }
   .chronicle-passage[aria-hidden="true"] {
-    visibility: hidden; pointer-events: none;
-    transition-delay: 0s, 760ms;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition-delay: 0s, 0s, var(--turn-duration);
   }
   .chronicle-passage[data-position="-1"] { transform: rotateY(-90deg); }
   .chronicle-passage[data-position="1"] { transform: rotateY(90deg); }
@@ -264,7 +267,7 @@ export const chronicleStyles = `
     background: linear-gradient(112deg, transparent 32%, rgb(255 255 255 / .22) 50%, transparent 64%) 0 0 / 330% 100%,
       linear-gradient(145deg, rgb(255 255 255 / .23), transparent 34% 70%, rgb(255 255 255 / .1)),
       color-mix(in srgb, var(--chronicle-paper) 46%, transparent);
-    transition: background-position 760ms var(--turn-easing);
+    transition: background-position var(--turn-duration) var(--turn-easing);
   }
   .chronicle-passage[aria-hidden="true"] .chronicle-glass { background-position: 100% 0, 0 0, 0 0; }
   .chronicle-copy {

@@ -65,6 +65,7 @@ export const caseStudyStyles = `
   .satellite-globe-skin > :is(canvas, img) {
     display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
   }
+  .satellite-globe-skin > canvas { inset: -14%; width: 128%; height: 128%; pointer-events: none; }
   .satellite-globe-skin > canvas:not([data-globe-painted]),
   .satellite-globe-skin > canvas[data-globe-painted] + img { visibility: hidden; }
   .archive-viewport .case-project-name {

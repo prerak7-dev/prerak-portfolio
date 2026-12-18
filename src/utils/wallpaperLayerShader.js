@@ -1,8 +1,10 @@
 import { GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, WALLPAPER_ORBIT_DEPTH, WALLPAPER_REVEAL_END, WALLPAPER_REVEAL_START } from './wallpaperMotion.js';
 import { MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, MERIDIAN_NIGHT_TERRAIN_EDGE } from '../data/meridianHome.js';
 import { MERIDIAN_NIGHT_LIMB_END } from '../data/meridianGlobe.js';
+import { SATELLITE_LIGHT_GLSL } from '../data/satelliteLight.js';
 
 export const WALLPAPER_LAYERS_GLSL = `
+  ${SATELLITE_LIGHT_GLSL}
   vec3 decodeWallpaperPaper(vec3 paper, vec3 source, float deltaEncoding) {
     if (deltaEncoding < .5) return paper;
     vec3 delta = (paper * 255. - 128.) / 127.;
@@ -39,15 +41,28 @@ export const WALLPAPER_LAYERS_GLSL = `
     float silhouette = 1. - smoothstep(1. - aa, 1. + aa, r);
     vec3 sphere = meridianGlobeNormal(local, r);
     vec3 pigment = texture2D(face, meridianGlobeUv(sphere, uEclipseTurn)).rgb;
-    if (daylight < .5) return mix(behind, pigment, silhouette) + meridianNightLimb(behind, pigment, r, silhouette, normal);
-    vec3 stone = pigment * meridianDayGlobeTone(pigment, sphere);
-    float right = smoothstep(.10, .88, normal.x - .27 * normal.y);
-    float core = exp(-pow((r - .998) / .0056, 2.));
-    float fringe = exp(-pow((r - .996) / .017, 2.));
-    float halo = exp(-pow((r - 1.007) / .032, 2.));
-    vec3 paper = mix(behind, stone, silhouette);
-    return mix(paper, vec3(1., .62, .23), right * (.53 * core + .24 * fringe))
-      + vec3(.14, .064, .012) * (right * halo);
+    return daylight < .5
+      ? mix(behind, pigment, silhouette) + meridianNightLimb(behind, pigment, r, silhouette, normal)
+      : mix(behind, pigment * meridianDayGlobeTone(pigment, sphere), silhouette);
+  }
+
+  // Field Notes and Contact show only a cropped limb. Follow the painted
+  // arc with scattered light rather than drawing a second circular outline.
+  vec4 paintedArcLight(vec2 point, bool field, bool tall, vec3 gold, float day) {
+    float t = field ? point.y : point.x;
+    vec4 curve = field
+      ? (tall ? vec4(-.5387, 3.5813, -4.1087, .0404) : vec4(.2030, .0610, -.2225, -.3512))
+      : (tall ? vec4(.4222, .4051, -.2697, -.0270) : vec4(.0658, .7893, -.3942, -.2164));
+    float limb = curve.x + t * (curve.y + t * (curve.z + t * curve.w));
+    float spread = field ? (tall ? .023 : .013) : (tall ? .011 : .018);
+    float d = ((field ? point.x : point.y) - limb) / spread;
+    if (abs(d) > 4.) return vec4(0.);
+    float along = t - (field ? (tall ? .45 : .28) : .64);
+    float flare = gildedFalloff(along * 6.);
+    float flicker = .5 + .5 * sin(uActorTime * 1.8 + t * 43.);
+    float light = gildedFalloff(d) * (.06 + .20 * flare + .13 * flicker * flare * (1. - day));
+    if (field) light *= tall ? smoothstep(.19, .26, t) * (1. - smoothstep(.62, .655, t)) : 1. - smoothstep(.54, .585, t);
+    return vec4(gold, light * mix(1., .58, day));
   }
 
   vec4 composeWallpaperLayers(
@@ -58,6 +73,10 @@ export const WALLPAPER_LAYERS_GLSL = `
   ) {
     vec2 travel = uWallpaperOffset * enabled;
     float pose = smoothstep(${WALLPAPER_REVEAL_START}, ${WALLPAPER_REVEAL_END}, length(travel));
+    vec2 shift = travel * pose / size;
+    vec4 sunlight = mix(uOutgoingSunlight, uIncomingSunlight, incoming);
+    bool tall = size.y > size.x;
+    float unobscured = 1.;
     vec2 actorPoint = point;
     vec3 color = vec3(0.);
     bool coast = terrainMode > 1.5;
@@ -72,7 +91,6 @@ export const WALLPAPER_LAYERS_GLSL = `
     // One composition at every moving pose. Only the sample coordinates
     // change: no flat/layered crossfade, rim lift, or old-position detail.
     if (pose > 0. || registeredSky || caseFocus > 0.) {
-      vec2 shift = travel * pose / size;
       float orbitDepth = registeredSky ? -.12 : ${WALLPAPER_ORBIT_DEPTH};
       vec2 orbitPoint = point - shift * orbitDepth;
       vec2 valleyPoint = point - shift * .14;
@@ -117,6 +135,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       if (coast) spinCoverage = 0.;
       float left = landscape ? readPainting(shoreMatte, leftPoint).r : 0.;
       float right = landscape ? readPainting(shoreMatte, rightPoint).g : 0.;
+      unobscured = (1. - cliff) * (1. - left) * (1. - right) * (1. - gate) * (1. - sun);
       float terrain = 0.;
       vec4 lunarSurface = vec4(0.);
       paintCoverage = pose > 0. || caseFocus > 0. ? 1. : orbit;
@@ -124,6 +143,7 @@ export const WALLPAPER_LAYERS_GLSL = `
       if (deltaEncoding > .5) color = decodeWallpaperPaper(color, readPainting(original, point).rgb, deltaEncoding);
       if (homeSky) {
         terrain = readPainting(sceneMatte, valleyPoint).b;
+        unobscured *= eclipseSkyWeight(terrain, daylight);
         if (terrain >= 1.) color = readPainting(paper, valleyPoint).rgb;
         else {
           vec2 disc = eclipsePoint(point - shift * ${MERIDIAN_ECLIPSE_DEPTH}, moonRegion, eclipseRise);
@@ -239,13 +259,55 @@ export const WALLPAPER_LAYERS_GLSL = `
         float skyCoverage = eclipseSkyWeight(terrain, daylight) * (1. - foreground);
         vec3 behind = daylight > .5 ? readPainting(sky, point).rgb : readPainting(paper, point).rgb;
         animated.rgb += (eclipsePaint(behind, eclipse, live, daylight, 1. / (size * moonRegion.zw)) - behind) * skyCoverage;
+        unobscured = skyCoverage;
       }
       // Keep the same presented raster when the pointer settles or leaves.
       coverage = 1.;
     }
-    if (paintCoverage <= 0.) return animated;
-    if (!registeredSky) color += (animated.rgb - readPainting(original, actorPoint).rgb) * (1. - faceCoverage);
-    coverage = paintCoverage;
+    if (paintCoverage <= 0.) color = animated.rgb;
+    else {
+      if (!registeredSky) color += (animated.rgb - readPainting(original, actorPoint).rgb) * (1. - faceCoverage);
+      coverage = paintCoverage;
+    }
+    // Illuminate the registered surface, not the rotating pigment. Include
+    // the outer bloom in the idle pass even where the original matte ends.
+    if (enabled > 0. && sunlight.w >= 0.) {
+      vec2 orbit = point - shift * ${WALLPAPER_ORBIT_DEPTH};
+      vec2 local = vec2(0.);
+      vec2 key = vec2(1., 0.);
+      float width = .0057;
+      float seed = .4;
+      if (homeSky) {
+        local = eclipsePoint(point - shift * ${MERIDIAN_ECLIPSE_DEPTH}, moonRegion, eclipseRise);
+        key = tall ? vec2(.36, -.94) : vec2(.84, -.54);
+      } else if (sunlight.w == 1.) {
+        int i = orbit.x < .35 ? 0 : (orbit.x < .65 ? 1 : 2);
+        vec4 disk = mix(uOutgoingActorRegions[i], uIncomingActorRegions[i], incoming);
+        local = (orbit - disk.xy) / disk.zw;
+        key = vec2((1. - float(i)) * .42, -1.);
+        width = max(.026, 1.3 / (size.x * disk.z));
+        seed = 1.7 * float(i) + .1;
+        unobscured *= .75 * (1. - smoothstep(tall ? .67 : .713, tall ? .699 : .742, orbit.y));
+      } else if (sunlight.w == 2. && caseOrigin.z > 0.) {
+        local = caseFocus > 0. ? (point - caseDestination.xy) / caseDestination.zw : (orbit - caseOrigin.xy) / caseOrigin.zw;
+        float focus = smoothstep(.012, .82, caseFocus);
+        key = tall ? mix(vec2(-1., -.2), vec2(-.54, -.84), focus) : vec2(-1., mix(.15, -.35, focus));
+        width = mix(.012, .004, focus);
+        seed = 5.7;
+        unobscured = mix(unobscured * (1. - smoothstep(.76, .88, orbit.y)), 1., focus);
+      } else if (registeredSky) {
+        local = (point - shift * .14 - moonRegion.xy) / moonRegion.zw;
+        key = tall ? vec2(.7, .71) : vec2(.9, -.46);
+        width = max(.034, 1.2 / (size.x * moonRegion.z));
+        seed = 3.2;
+      }
+      vec4 rim = sunlight.w > 3.5
+        ? paintedArcLight(orbit, sunlight.w < 4.5, tall, sunlight.rgb, daylight)
+        : reflectedSun(local, normalize(key), width, sunlight.rgb, daylight, uActorTime, seed);
+      rim.a *= enabled * uActorStrength * unobscured;
+      color = mix(color, rim.rgb, rim.a);
+      coverage = max(coverage, rim.a);
+    }
     return vec4(clamp(color, 0., 1.), animated.a);
   }
 `;
