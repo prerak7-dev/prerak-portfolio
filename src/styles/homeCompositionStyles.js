@@ -63,7 +63,9 @@ export const homeCompositionStyles = `
     --lore-dock-right: max(24px, env(safe-area-inset-right));
     --lore-dock-bottom: clamp(88px, 14dvh, 160px);
     --lore-avatar-size: 90px;
-    --lore-text-scale: .3;
+    --scene-display-font: var(--chapter-title-font);
+    --scene-display-weight: 400;
+    --scene-display-case: none;
     position: fixed; inset: 0 !important; width: 100%; height: 100%; min-height: 0;
     padding: 0; scale: 1; transform: none !important; translate: none; animation: none; pointer-events: none;
   }
@@ -88,10 +90,9 @@ export const homeCompositionStyles = `
   }
   .archive-app .archive-viewport .lore-avatar-image { animation: none !important; transition: none !important; }
   .archive-app .archive-viewport .lore-toggle svg { width: 22px; height: 22px; stroke-width: 1.5; }
-  .archive-app .lore-parchment p { font-size: calc(24.225px * var(--lore-text-scale)); line-height: 1.45; }
   .archive-app .archive-viewport .spatial-lore-guide .lore-parchment {
     position: fixed; inset: auto var(--lore-dock-right) calc(var(--lore-dock-bottom) + var(--lore-avatar-size) + 14px) auto;
-    width: min(440px, calc(100vw - 48px)); height: auto;
+    width: min(380px, 27vw); height: auto;
     min-height: 0; max-height: calc(100dvh - var(--lore-dock-bottom) - var(--lore-avatar-size) - 110px);
     display: block; padding: 8px; margin: 0; overflow: hidden;
     transform: none; text-align: left; transform-origin: initial; pointer-events: auto;
@@ -99,6 +100,7 @@ export const homeCompositionStyles = `
   .archive-app .archive-viewport .spatial-lore-guide.is-collapsed .lore-parchment { pointer-events: none; }
   .archive-app .archive-viewport .spatial-lore-guide .lore-parchment p {
     width: 100%; margin: 0; padding: 0; text-align: left; text-indent: 0;
+    font-size: 16px; line-height: 1.25;
     overflow-wrap: anywhere; white-space: normal;
   }
   .archive-viewport .chapter-rail.is-orbit-rail .chapter-rail-list strong {
@@ -371,7 +373,7 @@ export const homeCompositionStyles = `
       padding: 6px 8px 12px; overflow: auto; overscroll-behavior: contain;
       scrollbar-width: thin; transform: none; clip-path: none;
     }
-    .archive-app .archive-viewport .spatial-lore-guide .lore-parchment p { flex: none; margin-top: auto; font-size: calc(19.38px * var(--lore-text-scale)); line-height: 1.45; }
+    .archive-app .archive-viewport .spatial-lore-guide .lore-parchment p { flex: none; margin-top: auto; }
     .archive-app .archive-viewport:has(.spatial-lore-guide:not(.is-collapsed)) .archive-scene-stack {
       opacity: 0; visibility: hidden; pointer-events: none;
     }

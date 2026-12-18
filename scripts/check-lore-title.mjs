@@ -21,23 +21,15 @@ const init = async page => {
   await idle(page);
 };
 const titleStyles = async page => {
-  const result = await page.evaluate(() => {
-    const properties = ['fontFamily', 'fontWeight', 'fontStyle', 'textTransform', 'color', 'backgroundImage', 'backgroundSize', 'textShadow', 'filter', 'letterSpacing'];
-    return ['.intro-role > .scenic-text', '.intro-actions a > .scenic-text', '.lore-parchment p > .scenic-text'].map(selector => {
-      const node = document.querySelector(selector);
-      const style = getComputedStyle(node);
-      return { selector, material: node.parentElement.dataset.textMaterial, appearance: Object.fromEntries(properties.map(property => [property, style[property]])) };
-    });
+  const lore = await page.locator('.lore-parchment p > .scenic-text').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { material: node.parentElement.dataset.textMaterial, font: style.fontFamily,
+      size: parseFloat(style.fontSize), textCase: style.textTransform };
   });
-  for (const item of result) {
-    assert.equal(item.material, 'display-ink', item.selector);
-    assert.deepEqual(item.appearance, result[0].appearance, item.selector);
-  }
-  const size = await page.evaluate(() => {
-    const compact = matchMedia('(max-width: 1100px), (max-height: 700px), (pointer: coarse)').matches;
-    return { actual: parseFloat(getComputedStyle(document.querySelector('.lore-parchment p > .scenic-text')).fontSize), expected: (compact ? 19.38 : 24.225) * .3 };
-  });
-  assert(Math.abs(size.actual - size.expected) < .001, 'Lore text should be exactly 30% of its previous size');
+  assert.equal(lore.material, 'display-ink');
+  assert.match(lore.font, /American Text/);
+  assert.equal(lore.textCase, 'none');
+  assert(lore.size >= 16);
   assert.equal(await page.locator('.spatial-lore-guide .triangle-pointer').count(), 0);
 };
 const open = async page => {

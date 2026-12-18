@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, FileText, GitBranch, Layers, ListChecks, Play, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ExternalLink, FileText, GitBranch, Layers, ListChecks, Play, X } from 'lucide-react';
+import { PassageCarousel } from './PassageCarousel.jsx';
 import { caseStudyFaceAsset, caseStudySurface, onCaseStudySurface } from '../data/caseStudyArt.js';
 import { isLightAppearance } from '../data/themeAppearance.js';
 import { projectArchitectures, spatialPortfolio } from '../data/spatialPortfolioData.js';
@@ -28,26 +29,22 @@ function getPassages(project, mode) {
   ];
 }
 
-function ReadingFace({ project, mode, onMode, onClose, passageRef, titleRef }) {
-  const [pagination, setPagination] = useState([0, 1]);
-  useEffect(() => {
-    const node = passageRef.current;
-    if (!node) return undefined;
-    const sync = () => {
-      const page = Number(node.dataset.readingPage) || 0;
-      const count = Number(node.dataset.readingPages) || 1;
-      setPagination(previous => previous[0] === page && previous[1] === count ? previous : [page, count]);
-    };
-    const observer = new MutationObserver(sync);
-    observer.observe(node, { attributes: true, attributeFilter: ['data-reading-page', 'data-reading-pages'] });
-    sync();
-    return () => observer.disconnect();
-  }, [passageRef]);
-  const pageTo = direction => passageRef.current?.dispatchEvent(new CustomEvent('contour-reading-page', {
-    bubbles: true, detail: direction,
-  }));
-  const [page, pages] = pagination;
+function ReadingFace({ project, mode, onMode, onClose, titleRef }) {
   const repo = project.actions[0].href;
+  const controls = useRef(null);
+  useLayoutEffect(() => {
+    const group = controls.current;
+    const button = group.querySelector('[aria-pressed="true"]');
+    const marker = group.querySelector('.case-mode-marker');
+    const place = () => {
+      marker.style.transform = `translate(${button.offsetLeft}px, ${button.offsetTop + button.offsetHeight - 5}px) scaleX(${button.offsetWidth})`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(group);
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [mode]);
   return <>
     <header className="case-engraving-heading">
       <div>
@@ -58,21 +55,16 @@ function ReadingFace({ project, mode, onMode, onClose, passageRef, titleRef }) {
         <X aria-hidden="true" />
       </button>
     </header>
-    <div className="case-index-controls" role="group" aria-label="Passages">
+    <div className="case-index-controls" ref={controls} role="group" aria-label="Passages">
       {MODES.map(([Icon, label]) =>
         <button key={label} type="button" aria-label={label} title={label} aria-pressed={mode === label} onClick={() => onMode(label)}>
           <Icon aria-hidden="true" /><span>{label}</span>
         </button>)}
+      <span className="case-mode-marker" aria-hidden="true" data-contour-visual />
     </div>
-    <div ref={passageRef} className="case-passages contour-reading-list" data-mode={mode} data-contour-reading data-lenis-prevent
-      tabIndex={0} aria-label={`${project.title}: ${mode}`}>
-      {getPassages(project, mode).flatMap(([title, text], index) => Array.isArray(text)
-        ? text.map((line, lineIndex) => <article className="case-inscription" key={`${mode}-${index}-${lineIndex}`}>
-          {lineIndex === 0 && <h4>{title}</h4>}<p>{line}</p>
-        </article>)
-        : <article className="case-inscription" key={`${mode}-${index}`}>
-          <h4>{title}</h4><p>{text}</p>
-        </article>)}
+    <div className="case-passages" data-mode={mode}>
+      <PassageCarousel title={`${project.title}: ${mode}`}
+        passages={getPassages(project, mode)} />
     </div>
     <footer className="case-engraving-footer">
       <div className="case-project-actions">
@@ -83,11 +75,6 @@ function ReadingFace({ project, mode, onMode, onClose, passageRef, titleRef }) {
         </a>}
         <a className="case-repository" href={repo} {...getSafeLinkProps(repo)}><ExternalLink aria-hidden="true" /><span>Repository</span></a>
       </div>
-      {pages > 1 && <div className="case-passage-pager" role="group" aria-label="Reading pages">
-        <button type="button" className="case-icon-button" aria-label="Previous passage" title="Previous passage" disabled={page === 0} onClick={() => pageTo(-1)}><ArrowLeft aria-hidden="true" /></button>
-        <span aria-live="polite">{page + 1} / {pages}</span>
-        <button type="button" className="case-icon-button" aria-label="Next passage" title="Next passage" disabled={page === pages - 1} onClick={() => pageTo(1)}><ArrowRight aria-hidden="true" /></button>
-      </div>}
     </footer>
   </>;
 }
@@ -100,7 +87,6 @@ export function CaseStudyOrbit({ isActive, theme }) {
   const revision = useRef(0);
   const requestFrame = useRef(0);
   const engravingRef = useRef(null);
-  const passageRef = useRef(null);
   const titleRef = useRef(null);
   const options = useRef([]);
   const dockRef = useRef(null);
@@ -137,8 +123,10 @@ export function CaseStudyOrbit({ isActive, theme }) {
         requestFrame.current = requestAnimationFrame(reveal);
         return;
       }
-      changeTextContent(() => setReading({ index, mode: desiredMode.current }), engravingRef.current, {
-        key: 'case-engraving',
+      const switching = reading !== null;
+      const scope = switching ? '.case-engraving-heading, .case-passages, .case-engraving-footer' : engravingRef.current;
+      changeTextContent(() => setReading({ index, mode: desiredMode.current }), scope, {
+        key: 'case-engraving', crossfade: switching,
         shouldUpdate: () => revision.current === request,
       }).then(() => {
         if (keyboard && revision.current === request) titleRef.current?.focus({ preventScroll: true });
@@ -183,8 +171,8 @@ export function CaseStudyOrbit({ isActive, theme }) {
     desiredMode.current = mode;
     if (reading.index !== intent.current) return;
     const request = revision.current;
-    changeTextContent(() => setReading({ index: reading.index, mode }), passageRef.current, {
-      key: 'case-passage',
+    changeTextContent(() => setReading({ index: reading.index, mode }), '.case-passages .chronicle-copy, .case-passages .chronicle-dots', {
+      key: 'case-passage', crossfade: true,
       shouldUpdate: () => revision.current === request && desiredMode.current === mode,
     });
   };
@@ -207,7 +195,7 @@ export function CaseStudyOrbit({ isActive, theme }) {
     <section ref={engravingRef} id="case-engraving" className="case-engraving" data-case-engraving
       aria-labelledby={reading ? 'case-engraving-title' : undefined} aria-hidden={!reading}>
       {reading && <ReadingFace project={satellites[reading.index]} mode={reading.mode} onMode={changeMode}
-        onClose={close} passageRef={passageRef} titleRef={titleRef} />}
+        onClose={close} titleRef={titleRef} />}
     </section>
   </div>;
 }

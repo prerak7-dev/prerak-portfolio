@@ -138,7 +138,9 @@ try {
       assert(spinDifference > 1, 'Opened satellite pigment must continue turning at a settled position');
     }
     assert.equal(await pipeline.getAttribute('aria-pressed'), 'true');
-    await page.waitForFunction(() => document.querySelector('.case-passages')?.dataset.readingPages, null);
+    const carousel = face.locator('.chronicle-carousel');
+    await carousel.waitFor();
+    assert.equal(await carousel.locator('.chronicle-dots button').count(), 2);
     const bounds = await face.boundingBox();
     assert(bounds && bounds.height > 120 && bounds.x >= 0 && bounds.y >= 0);
     assert(await face.locator('.case-passages').evaluate(element => element.clientHeight) > 40);
@@ -155,10 +157,20 @@ try {
     await page.waitForFunction(() => !document.querySelector('.archive-viewport')?.dataset.textContentPhase);
     await page.screenshot({ path: `${output}/${name}-open.png` });
     await face.getByRole('button', { name: 'Topology' }).click();
-    await page.waitForFunction(() => document.querySelector('.case-passages')?.getAttribute('aria-label')?.endsWith(': Topology'));
+    await face.getByRole('region', { name: /: Topology$/ }).waitFor();
+    if (!reduce) {
+      await page.waitForFunction(() => {
+        const active = document.querySelector('.case-passages [data-position="0"]');
+        return document.querySelector('.text-contour-ghosts h4') && active?.querySelector('h4').style.maskImage
+          && !active.querySelector('.chronicle-glass').style.maskImage
+          && !document.querySelector('.case-passages .chronicle-lens').style.maskImage;
+      });
+      await page.waitForFunction(() => !document.querySelector('.archive-viewport').dataset.textContentPhase);
+    }
     const next = face.getByRole('button', { name: 'Next passage' });
     await next.click();
-    await page.waitForFunction(() => Number(document.querySelector('.case-passages')?.dataset.readingPage) === 1);
+    await carousel.locator('.chronicle-dots button:nth-child(2)[aria-current]').waitFor();
+    await carousel.getByRole('heading', { name: 'Ingest Service' }).waitFor();
     await plugin.click();
     await telemetry.click();
     await face.getByRole('button', { name: 'Stack' }).click();

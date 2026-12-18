@@ -76,6 +76,7 @@ export function useTextMaterials(ref) {
     let targets = [];
     let renderer;
     let layer;
+    let glassLayer;
     let token = -1;
     let failedToken = -1;
     let scanFrame = 0;
@@ -91,6 +92,7 @@ export function useTextMaterials(ref) {
     let inPlaceMask;
     const pendingChanges = new Map();
     const ghosts = new Map();
+    const outgoingGlass = new Map();
     const savedMasks = new Map();
     const liveArtwork = new Map();
     const maskOwner = Symbol('theme-content');
@@ -106,7 +108,7 @@ export function useTextMaterials(ref) {
         const material = node.matches(TEXT_DISPLAY_SELECTOR) ? 'display-ink' : 'ink';
         if (node.dataset.textMaterial !== material) node.dataset.textMaterial = material;
       });
-      if (transition?.active && renderer && (layer || (localPhase && !localChange?.inPlace))) applyLiveMask();
+      if (transition?.active && renderer && (layer || (localPhase && !localChange?.inPlace && !localChange?.crossfade))) applyLiveMask();
     };
     const scheduleScan = () => { if (!disposed && !scanFrame) scanFrame = requestAnimationFrame(scan); };
     scan();
@@ -130,6 +132,8 @@ export function useTextMaterials(ref) {
       clearInPlaceMask();
       finishTracerContourTransition(root, maskOwner);
       layer?.remove(); layer = null;
+      glassLayer?.remove(); glassLayer = null;
+      outgoingGlass.clear();
       savedMasks.forEach((_, node) => releaseTextMask(node, maskOwner));
       savedMasks.clear();
       mistProgress = 0;
@@ -146,6 +150,10 @@ export function useTextMaterials(ref) {
       delete root.dataset.textDissolving;
       delete root.dataset.textContentPhase;
     };
+    // Local changes keep the old DOM until the dissolve completes. Keep the
+    // moving glass, copy and controls together instead of freezing them.
+    const liveDeparture = node => localPhase === 'exiting' && node.closest('.chronicle-carousel');
+    const surfaceKey = (node, rect) => [node.className, rect.left, rect.top, rect.width, rect.height].join(':');
     const snapshot = () => {
       layer = document.createElement('div');
       layer.className = 'text-contour-ghosts';
@@ -154,6 +162,7 @@ export function useTextMaterials(ref) {
       for (const node of targets) {
         if (node.closest('[data-chapter-text-mask]')) continue;
         if (!withinScope(node, localScope)) continue;
+        if (liveDeparture(node)) continue;
         if (transition.kind === 'chapter' && node.closest('.chapter-rail')) continue;
         const bounds = visibleBounds(node, root, contourOverhang(node));
         if (!bounds) continue;
@@ -161,6 +170,19 @@ export function useTextMaterials(ref) {
         if (!rect.width || !rect.height) continue;
         const clone = node.cloneNode(true);
         freezeAppearance(node, clone);
+        // A mask on the ghost layer would cut the glass off from the
+        // backdrop it blurs. Mask the frozen surface itself during a theme swap.
+        if (node.dataset.contourVisual === 'glass') {
+          glassLayer ??= layer.cloneNode(false);
+          Object.assign(clone.style, {
+            position: 'absolute', inset: `${rect.top}px auto auto ${rect.left}px`,
+            width: `${rect.width}px`, height: `${rect.height}px`, transform: 'none', zIndex: 'auto',
+          });
+          clone.style.maskImage = renderer.mask(rect, 'outgoing');
+          glassLayer.append(clone);
+          if (localChange?.crossfade) outgoingGlass.set(surfaceKey(node, rect), clone);
+          continue;
+        }
         const wrapper = document.createElement('div');
         wrapper.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;`;
         // The clipped wrapper forms a stacking context. Keep frozen mist and
@@ -173,6 +195,7 @@ export function useTextMaterials(ref) {
         wrapper.append(clone); layer.append(wrapper);
         ghosts.set(node, { wrapper, clone, rect });
       }
+      if (glassLayer) document.body.append(glassLayer);
       document.body.append(layer);
       layer.style.maskImage = renderer.mask({ left: 0, top: 0, width: innerWidth, height: innerHeight }, 'outgoing');
     };
@@ -210,13 +233,24 @@ export function useTextMaterials(ref) {
         .map(node => ({ node, rect: node.getBoundingClientRect(), ...layoutBox(node) }));
       for (const { node, rect, width, height } of measurements) {
         if (!rect.width || !rect.height) continue;
+        // Keep one uninterrupted backdrop blur where the pane hasn't moved.
+        // Different locations or sizes still get complementary contour masks.
+        if (localChange?.crossfade && node.dataset.contourVisual === 'glass') {
+          const previous = outgoingGlass.get(surfaceKey(node, rect));
+          if (previous) {
+            previous.remove();
+            savedMasks.set(node, null);
+            continue;
+          }
+        }
         const follows = node.hasAttribute('data-contour-follow');
         const moves = follows || node.hasAttribute('data-home-scene-anchor');
         const sx = rect.width / (width || rect.width);
         const sy = rect.height / (height || rect.height);
         node.closest('.contour-focus')?.setAttribute('data-contour-revealed', 'true');
-        const mask = localPhase === 'exiting' ? 'linear-gradient(transparent, transparent)'
-          : renderer.mask(rect, 'incoming', sx, sy, 'default', follows, Math.max(4, contourOverhang(node)));
+        const outgoing = liveDeparture(node);
+        const mask = localPhase === 'exiting' && !outgoing ? 'linear-gradient(transparent, transparent)'
+          : renderer.mask(rect, outgoing ? 'outgoing' : 'incoming', sx, sy, 'default', follows, Math.max(4, contourOverhang(node)));
         savedMasks.set(node, moves ? { mask, width, height, follows } : null);
         claimTextMask(node, maskOwner, mask);
       }
@@ -373,14 +407,23 @@ export function useTextMaterials(ref) {
           runInPlace(change, request, complete);
           return;
         }
-        localPhase = 'exiting';
+        localPhase = change.crossfade ? 'entering' : 'exiting';
         restore(); scan(); renderer ??= createTextContourRenderer();
-        configure(transition); snapshot(); applyLiveMask(); paint(transition);
-        root.dataset.textContentPhase = 'exiting';
+        configure(transition); snapshot();
+        if (change.crossfade) {
+          // Both faces share one field: uncover the new letters as the
+          // outgoing snapshot clears, without an empty frame between them.
+          flushSync(change.update);
+          change.updated = true;
+          scan();
+        }
+        applyLiveMask(); paint(transition);
+        root.dataset.textContentPhase = localPhase;
         let start = performance.now();
         const tick = now => {
           if (disposed || request !== localRequest) return;
-          transition.progress = Math.max(0, Math.min(1, (now - start) / (localPhase === 'exiting' ? 420 : TEXT_CONTENT_ENTRY_MS)));
+          const duration = change.crossfade ? 760 : localPhase === 'exiting' ? 420 : TEXT_CONTENT_ENTRY_MS;
+          transition.progress = Math.max(0, Math.min(1, (now - start) / duration));
           paint(transition);
           if (transition.progress >= 1 && localPhase === 'exiting') {
             // Commit only after the old face is gone; mask the new DOM before paint.

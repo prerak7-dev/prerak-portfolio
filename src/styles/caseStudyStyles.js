@@ -4,7 +4,6 @@ export const caseStudyStyles = `
     --case-bottom: max(110px, 15vh);
     --engraved-ink: #fff2dc;
     --engraved-muted: #e7d7bf;
-    --engraved-line: #e8c69369;
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -12,7 +11,6 @@ export const caseStudyStyles = `
   .case-study-orbit[data-light="true"] {
     --engraved-ink: #252622;
     --engraved-muted: #433a2c;
-    --engraved-line: #55452c5e;
   }
   .case-project-dock {
     position: absolute;
@@ -135,10 +133,10 @@ export const caseStudyStyles = `
   .case-engraving h3 { margin: 0; font: 32px/1.05 var(--font-display); text-transform: uppercase; overflow-wrap: anywhere; }
   .case-engraving h3:focus { outline: none; }
   .case-index-controls {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
-    border-block: 1px solid var(--engraved-line);
   }
   .case-index-controls button, .case-icon-button, .case-repository {
     color: inherit;
@@ -154,7 +152,14 @@ export const caseStudyStyles = `
     text-decoration: none;
     cursor: pointer;
   }
-  .case-index-controls button[aria-pressed="true"], .case-repository:hover {
+  .case-mode-marker {
+    position: absolute; left: 0; top: 0;
+    width: 1px; height: 1px;
+    background: currentColor; pointer-events: none;
+    transform-origin: left center;
+    transition: transform 580ms cubic-bezier(.25,.08,.16,1);
+  }
+  .case-repository:hover {
     text-decoration: underline;
     text-underline-offset: 5px;
   }
@@ -162,29 +167,22 @@ export const caseStudyStyles = `
   .case-engraving .case-icon-button { width: 44px; flex: none; }
   .case-engraving .case-icon-button:disabled { opacity: .32; cursor: default; }
   .case-close { margin-top: -8px; }
-  .archive-viewport .case-engraving .case-passages { min-width: 0; min-height: 0; padding: 2px 4px 0 0; }
-  .case-inscription { margin: 0 0 17px; }
-  .case-inscription:last-of-type { margin-block-end: 0; }
-  .case-inscription h4 { font: 600 18px/1.22 var(--font-display); margin: 0 0 5px; }
-  .archive-app .archive-viewport .case-inscription p {
-    margin: 0; font: 500 17px/1.45 var(--font-navigation); overflow-wrap: anywhere;
+  .case-passages {
+    --chronicle-ink: var(--engraved-ink);
+    --chronicle-paper: var(--type-halo, var(--paper));
+    --chronicle-accent: var(--type-accent, var(--accent));
+    display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0; min-width: 0; max-height: 310px;
   }
+  .case-passages .chronicle-carousel { margin-inline: 0; }
+  .case-passages .chronicle-dots button { flex-shrink: 1; }
   .case-engraving-footer {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    min-height: 44px; border-top: 1px solid var(--engraved-line);
+    min-height: 44px;
   }
   .case-project-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
   .case-project-actions > a { white-space: nowrap; }
   .case-engraving .case-demo { font-weight: 800; }
-  .case-passage-pager {
-    display: flex; align-items: center; gap: 2px;
-    font: 600 15px/1.1 var(--font-navigation); white-space: nowrap;
-  }
-  .case-passage-pager .case-icon-button > svg {
-    display: block;
-    stroke: var(--engraved-ink);
-    stroke-width: 2;
-  }
   .archive-viewport[data-chapter="projects"]:has(.cinematic-contour-dissolve[data-case-flight="true"], .case-study-orbit[data-open="true"])
     :is(.living-pigment-field, .scene-prop-tracer-field, .cinematic-atmosphere-field) { opacity: 0; }
   @keyframes caseSatelliteDrift { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
@@ -209,8 +207,7 @@ export const caseStudyStyles = `
     .case-index-controls { justify-content: space-between; gap: 4px; }
     .case-index-controls button { font-size: 13px; gap: 3px; min-height: 36px; }
     .case-engraving :is(button, a) svg { width: 14px; height: 14px; }
-    .case-inscription h4 { font-size: 16px; }
-    .archive-app .archive-viewport .case-inscription p { font-size: 16px; line-height: 1.34; }
+    .case-passages .chronicle-carousel { --gutter: 38px; margin-inline: -18px; }
     .case-fallback-moon { top: calc(max(124px, 15vh) + max(75vw, 53vh)); left: 53%; width: max(157.57vw, 111.35vh); }
 
     .archive-app .archive-viewport[data-chapter="projects"] .chapter-rail[data-layout="compact"],
@@ -234,7 +231,15 @@ export const caseStudyStyles = `
     .archive-viewport .case-project-dock h2 { font-size: 23px; margin-bottom: 4px; }
     .archive-viewport .case-project-satellite { min-height: 71px; }
     .case-miniature { width: 35px; }
-    .case-engraving { top: calc(var(--case-top) + 113px); }
+    .case-engraving { top: calc(var(--case-top) + 113px); gap: 3px; }
+    .case-engraving .case-folio { display: none; }
+    .case-engraving h3 { font-size: 19px; }
+    .case-engraving .case-index-controls svg { display: none; }
+    .case-engraving-footer, .case-engraving .case-repository { min-height: 30px; }
+  }
+  @media (orientation: portrait) and (max-height: 610px) {
+    .case-study-orbit[data-open="true"] .case-project-dock h2 { display: none; }
+    .case-engraving { top: calc(var(--case-top) + 83px); bottom: 68px; }
   }
   @media (orientation: landscape) and (max-height: 620px) {
     .archive-viewport .case-study-orbit { --case-top: 75px; --case-bottom: 51px; }
@@ -251,8 +256,7 @@ export const caseStudyStyles = `
     .case-index-controls button, .case-icon-button, .case-repository { min-height: 32px; font-size: 13px; }
     .case-engraving .case-icon-button { width: 35px; }
     .case-engraving-footer { min-height: 32px; }
-    .case-inscription h4 { font-size: 15px; }
-    .archive-app .archive-viewport .case-inscription p { font-size: 15px; line-height: 1.32; }
+    .case-passages .chronicle-carousel { --gutter: 35px; margin-inline: 0; }
   }
   @media (orientation: landscape) and (max-width: 780px) and (max-height: 620px) {
     .case-engraving .case-index-controls svg { display: none; }
@@ -260,5 +264,6 @@ export const caseStudyStyles = `
   }
   @media (prefers-reduced-motion: reduce) {
     .case-miniature { animation: none !important; }
+    .case-mode-marker { transition: none; }
   }
 `;

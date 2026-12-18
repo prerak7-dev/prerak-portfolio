@@ -42,7 +42,11 @@ try {
               : viewport.dataset.chapterCopyProgress === '1.000';
             if (getComputedStyle(reader).visibility === 'hidden') entry.waited = true;
             else if (!ready) entry.early = true;
-            else if (reader.style.maskImage) entry.dissolved = true;
+            else {
+              const surfaces = reader.querySelectorAll('.chronicle-lens, [data-position="0"] .chronicle-glass, .chronicle-dot, .chronicle-record-header h3');
+              if (surfaces.length >= 5 && [...surfaces].every(el => el.style.maskImage.includes('text-contour-'))) entry.dissolved = true;
+              else entry.unmasked = true;
+            }
           }
           requestAnimationFrame(sampleEntry);
         }
@@ -60,17 +64,19 @@ try {
       if (name === 'desktop' && ['Experience', 'Education'].includes(title)) {
         const entry = await page.evaluate(key => window.readerEntries[key], title.toLowerCase());
         assert.deepEqual(entry, { waited: true, dissolved: true }, `${title} should reveal its reader after labels settle`);
-        const mist = page.locator('.archive-scene.active .chronicle-mist');
-        const original = await mist.evaluate(el => getComputedStyle(el).backgroundImage);
+        assert.equal(await page.locator('.chronicle-reading .chronicle-mist').count(), 0);
+        const original = await page.locator('.archive-scene.active .chronicle-label-mist').first()
+          .evaluate(el => getComputedStyle(el).backgroundImage);
         await page.getByRole('switch', { name: 'Light appearance' }).click();
         await page.waitForFunction(original => {
-          const frozen = document.querySelector('.text-contour-ghosts .chronicle-mist');
-          const live = document.querySelector('.archive-scene.active .chronicle-mist');
-          const backings = [...document.querySelectorAll('.archive-scene.active [data-contour-visual="backing"]')]
-            .filter(el => el.checkVisibility({ visibilityProperty: true }));
+          const frozen = document.querySelector('.text-contour-ghosts .chronicle-label-mist');
+          const live = document.querySelector('.archive-scene.active .chronicle-label-mist');
+          const glass = document.querySelectorAll('.archive-scene.active .chronicle-lens, .archive-scene.active [data-position="0"] .chronicle-glass');
+          const outgoing = document.querySelectorAll('.text-contour-ghosts [data-contour-visual="glass"]');
           return frozen && getComputedStyle(frozen).backgroundImage === original &&
-            getComputedStyle(live).backgroundImage !== original &&
-            backings.length >= 3 && backings.every(el => el.style.maskImage);
+            getComputedStyle(live).backgroundImage !== original && live.style.maskImage &&
+            glass.length === 3 && outgoing.length === 3 &&
+            [...glass, ...outgoing].every(node => node.style.maskImage.includes('text-contour-'));
         }, original);
         await page.waitForFunction(() => !document.querySelector('.archive-viewport').dataset.textDissolving);
       }
@@ -100,6 +106,9 @@ try {
       await page.waitForTimeout(400);
       assert((await sample()).every((value, i) => value !== first[i]));
     }
+    const ratio = await jobs.locator('.chronicle-globe').evaluateAll(([other, eagle]) =>
+      eagle.getBoundingClientRect().width / other.getBoundingClientRect().width);
+    assert(Math.abs(ratio - 1.25 * (await career.isVisible() ? 1.13 : 1)) < .03);
     const upper = await jobs.boundingBox();
     const lower = await leadership.boundingBox();
     assert(upper.x > lower.x && upper.y + upper.height < lower.y);
@@ -139,12 +148,15 @@ try {
     await career.getByRole('heading', { name: 'Technical delivery' }).waitFor();
     await dismiss();
     for (const [title, content] of [
-      ['President', ['St Xaviers Sports Club', 'Kathmandu, Nepal', '2014 - 2016']],
+      ['President- St. Xaviers Sports Club', ['St Xaviers Sports Club', 'Kathmandu, Nepal', '2014 - 2016']],
       ['Peer Facilitator & Orientation Leader', ['Ramapo College of New Jersey', '2019 - 2021']],
-      ['Founding Chapter President', ['The National Society of Leadership and Success, Sigma Alpha Pi', 'Ramapo College of New Jersey', '2019 - 2021']],
+      ['Founding Chapter President - Sigma Alpha Pi Chapter at Ramapo College', ['The National Society of Leadership and Success, Sigma Alpha Pi', 'Ramapo College of New Jersey', '2019 - 2021']],
     ]) {
       await leadership.getByRole('button', { name: title, exact: false }).first().click();
       await career.getByRole('heading', { name: title, exact: true }).waitFor();
+      const panel = career.locator('.chronicle-record-header .chronicle-glass');
+      await panel.waitFor();
+      assert(await inView(panel), 'Leadership details must fit on the glass pane');
       for (const text of content) assert((await career.textContent()).includes(text));
       assert(!await next.isVisible());
       if (title.includes('Founding')) {
@@ -160,7 +172,7 @@ try {
 
     await navigate('Education');
     const degree = page.locator('#education-passage');
-    const moon = page.getByRole('button', { name: /Ramapo College,? Jun 2021/ });
+    const moon = page.getByRole('button', { name: /Ramapo College.*June 2021/ });
     await degree.getByRole('heading', { name: 'Bachelor of Science in Computer Science' }).waitFor();
     assert(await inView(degree));
     assert(await inView(moon));

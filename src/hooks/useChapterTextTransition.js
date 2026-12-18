@@ -202,15 +202,12 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const maskTargets = () => {
       const renderer = rendererRef.current;
       const targets = findTextTargets(root).filter(node => !identity?.contains(node));
-      targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter) [data-contour-visual]'));
-      // One mask includes the glass, controls, photo and copy, with no
-      // independent early reveal of the carousel chrome.
-      if (reading) targets.push(reading);
+      targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter, .case-engraving) [data-contour-visual]'));
       if (role) targets.push(role);
       if (identity) targets.push(identity);
       for (const node of targets) {
         if ((!copy.initial && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;
-        if (node !== reading && reading?.contains(node)) continue;
+        if (node.closest('.chronicle-passage[aria-hidden="true"]')) continue;
         if (node.closest('[data-chapter-flight-label]')) continue;
         if (node.closest('.archive-scene[aria-hidden="true"]')) continue;
         const rect = node.getBoundingClientRect();
@@ -220,12 +217,14 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         const sy = rect.height / (node.offsetHeight || rect.height);
         const homeFace = homeEntry || homeDeparture ? homeChannel(node) : 'default';
         const retreating = homeDeparture && homeFace !== 'default';
-        const stagedReading = node === reading && (!exiting || readingDeparture !== null);
+        // Mask each face on the same clock. Masking their common ancestor
+        // would isolate backdrop-filter from the scenery until the last frame.
+        const stagedReading = reading?.contains(node) && (!exiting || readingDeparture !== null);
         const channel = stagedReading ? 'chronicle-reading' : node === identity ? 'identity' : retreating ? `${homeFace}-departure` : homeFace;
         // Home anchors translate with the painting. Move the baked contour
         // with the text instead of chasing its fractional screen position.
         const mask = renderer.mask(rect, exiting && !retreating && !stagedReading ? 'outgoing' : 'incoming', sx, sy, channel, false,
-          node === reading ? 64 : Math.max(4, contourOverhang(node)));
+          Math.max(4, contourOverhang(node)));
         saved.set(node, mask);
         claimTextMask(node, maskOwner, mask);
       }
@@ -330,7 +329,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           satellites[index].style.setProperty('--satellite-flight-y', `${y}px`);
         });
         const held = homeEntry ? [...saved].filter(([node]) => homeChannel(node) !== 'default')
-          : [...captions, reading].filter(node => saved.has(node)).map(node => [node, saved.get(node)]);
+          : [...saved].filter(([node]) => captions.includes(node) || reading?.contains(node));
         if (homeEntry && held.length) interruptedHome.current = homeTextChoreography(elapsed, copy.initial);
         held.forEach(([node]) => saved.delete(node));
         if (held.length) heldChapterMasks.current = nextMasks => {
