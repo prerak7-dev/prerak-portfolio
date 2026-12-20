@@ -269,15 +269,20 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         const stage = resolveStage(source, projection);
         const sizes = scrollable ? Array.from({ length: visibleCount }, () => ({ width: Math.max(...labelSizes.map(size => size.width)) })) : labelSizes;
         const fitsRow = sizes.reduce((sum, size) => sum + size.width + markerSize + 26, -6) <= bounds.right - bounds.left;
-        const axis = (stageIndex === 1 || stageIndex === 6) && fitsRow ? 'x' : 'y';
+        const contactShore = stageIndex === 6 && scrollable;
+        const axis = contactShore || ((stageIndex === 1 || stageIndex === 6) && fitsRow) ? 'x' : 'y';
         if (scrollable) {
           const samples = Array.from({ length: 33 }, (_, index) => {
             const point = projectStagePoint(stage, index, 33, projection);
             return { x: point.x - markerCenter, y: point.y - 22 };
           });
-          const railBounds = stageIndex === 1 && axis === 'x' && innerHeight <= 500
-            ? { ...bounds, top: innerHeight - 86, bottom: innerHeight - 28, right: innerWidth - 100 }
-            : bounds;
+          let railBounds = bounds;
+          if (contactShore) {
+            // Keep the curved rail above the prints while the portrait plate is being replaced.
+            railBounds = { ...bounds, left: 110, bottom: innerHeight * .45, right: innerWidth - 60 };
+          } else if (stageIndex === 1 && axis === 'x' && innerHeight <= 500) {
+            railBounds = { ...bounds, top: innerHeight - 86, bottom: innerHeight - 28, right: innerWidth - 100 };
+          }
           return followCaseRim(fitScrollableRail(samples, labelSizes.map(size => ({ width: size.width + markerSize + 20, height: 44 })), visibleCount, scrollOffset, railBounds, axis), stageIndex);
         }
         const routes = new Map();

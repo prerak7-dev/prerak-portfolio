@@ -5,6 +5,8 @@ import { caseStudyStyles } from './caseStudyStyles.js';
 import { coresCompositionStyles } from './coresCompositionStyles.js';
 import { chronicleStyles } from './chronicleStyles.js';
 import { hobbiesStyles } from './hobbiesStyles.js';
+import { contactStyles } from './contactStyles.js';
+import { journeyStyles } from './journeyStyles.js';
 import { chapterTitleStyles } from './chapterTitleStyles.js';
 
 export const spatialStyles = `
@@ -7920,5 +7922,7 @@ export const spatialStyles = `
   ${coresCompositionStyles}
   ${chronicleStyles}
   ${hobbiesStyles}
+  ${contactStyles}
+  ${journeyStyles}
   ${chapterTitleStyles}
 `;

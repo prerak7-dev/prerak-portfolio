@@ -14,6 +14,7 @@ export function useChapterRailScroll({ listRef, activeIndex, itemCount }) {
     const landscape = matchMedia(NAV_LANDSCAPE_QUERY);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let scroller;
+    let revealFrame;
     let dragged = false;
     let dragEndedAt = 0;
     let disposed = false;
@@ -63,6 +64,12 @@ export function useChapterRailScroll({ listRef, activeIndex, itemCount }) {
       });
       controllerRef.current = { scroller, reveal, reduced };
       reveal(true);
+      // The contour rail's overflow range changes after the portrait layout is removed.
+      cancelAnimationFrame(revealFrame);
+      if (landscape.matches) revealFrame = requestAnimationFrame(() => {
+        scroller.resize();
+        reveal(true);
+      });
     };
     const click = event => {
       if (dragged && performance.now() - dragEndedAt < 300) { event.preventDefault(); event.stopPropagation(); dragged = false; }
@@ -76,6 +83,7 @@ export function useChapterRailScroll({ listRef, activeIndex, itemCount }) {
     document.fonts.ready.then(resize);
     return () => {
       disposed = true;
+      cancelAnimationFrame(revealFrame);
       scroller?.destroy(); controllerRef.current = null;
       observe.disconnect(); list.removeEventListener('click', click, true);
       window.removeEventListener('resize', resize); reduced.removeEventListener('change', resize);

@@ -138,7 +138,7 @@ export const chronicleStyles = `
   }
   .archive-app .archive-viewport :is(.chronicle-marker, .chronicle-degree-marker) strong {
     display: block;
-    font: 650 19px/1 var(--font-navigation);
+    font: 400 19px/1 var(--chapter-title-font);
     overflow-wrap: anywhere;
     text-transform: none;
   }
@@ -301,7 +301,7 @@ export const chronicleStyles = `
     color: white; background: rgb(0 0 0 / 70%);
   }
   .archive-app .archive-viewport .chronicle-passage h4 {
-    margin: 0 0 7px; font: 700 19px/1.15 var(--font-navigation);
+    margin: 0 0 7px; font: 400 19px/1.15 var(--chapter-title-font);
   }
   .archive-app .archive-viewport .chronicle-passage p:not(.contour-eyebrow) {
     margin: 0; font: 500 17px/1.32 var(--font-navigation);

@@ -14,11 +14,14 @@ import { CHAPTER_RAIL_FLIGHT_MS, shapePassageProgress } from '../utils/cinematic
 import { chapterSatelliteDuration, chapterSatelliteTiming, coresCaptionEntry, createChapterSatelliteJourney } from '../utils/chapterSatelliteFlight.js';
 import { railJourneyKeyframes } from '../utils/chapterRailLayout.js';
 import { getThemeContourTransition } from '../state/themeContourTransitionStore.js';
+import { CHAPTER_LEAD_MS, LORE_DURATION_MS, typeChapter } from '../utils/chapterTypewriter.js';
+import { COURIER_ARRIVAL_MS, COURIER_EXIT_MS } from '../utils/courierFlight.js';
 
-const COPY_SCOPE = '.archive-scene-stack, .lore-parchment';
+const COPY_SCOPE = '.archive-scene-stack, .lore-parchment, .lore-avatar-image';
 const SCENE_INDICES = [0, 1, 2, 3, 3, 4, 5];
+const sameShore = (from, to) => from !== to && SCENE_INDICES[from] === SCENE_INDICES[to];
 const homeChannel = node => node.closest('.intro-role-orbit, .intro-actions') ? 'role'
-  : node.closest('.intro-manifesto, .intro-gate-entry, .lore-parchment') ? 'motto' : 'default';
+  : node.closest('.intro-manifesto, .intro-gate-entry') ? 'motto' : 'default';
 
 // Chapter identity changes only between exit and entry, while the DOM is gated.
 // This also covers native scrolling, which does not publish a scene transition.
@@ -28,14 +31,19 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
   latest.current = { activeIndex, theme };
   const rendererRef = useRef(null);
   const heldChapterMasks = useRef(null);
+  const typing = useRef([]);
   const interruptedHome = useRef(null);
   const readingAmount = useRef(1);
   const passageFlightMs = useRef(CHAPTER_RAIL_FLIGHT_MS);
   const tracerOwner = useRef(Symbol('chapter-tracers'));
 
   useLayoutEffect(() => {
-    if (enabled && copy.phase !== 'exiting' && activeIndex !== copy.index) {
-      setCopy(current => ({ ...current, phase: 'exiting', initial: false }));
+    if (!enabled) return;
+    const crossing = sameShore(copy.index, activeIndex);
+    if (copy.phase === 'exiting') {
+      if (copy.crossing !== crossing) setCopy(current => ({ ...current, crossing }));
+    } else if (activeIndex !== copy.index) {
+      setCopy(current => ({ ...current, phase: 'exiting', initial: false, crossing }));
     }
   }, [activeIndex, enabled, copy]);
 
@@ -50,6 +58,11 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     let startedAt;
     let departureAt;
     const exiting = copy.phase === 'exiting';
+    const lead = exiting ? 0 : CHAPTER_LEAD_MS;
+    const clearTyping = () => {
+      typing.current.forEach(animation => animation.cancel());
+      typing.current = [];
+    };
     if (exiting) {
       const passage = getThemeContourTransition();
       passageFlightMs.current = passage.active && passage.kind === 'chapter' ? passage.duration : CHAPTER_RAIL_FLIGHT_MS;
@@ -61,7 +74,10 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const captions = satellites.map(node => node.querySelector('[data-chapter-flight-label]'));
     const coreCaptionFlight = copy.index === 1 && !exiting;
     const reading = root.querySelector('.archive-scene[aria-hidden="false"] .chronicle-reading:not([hidden])');
-    const duration = satellites.length ? chapterSatelliteDuration(exiting, flightMs, coreCaptionFlight ? captions.length : 0)
+    const courier = copy.index === 6 ? root.querySelector('.courier-flight') : null;
+    const departureX = parseFloat(courier?.style.getPropertyValue('--flight-x')) || 0;
+    const duration = courier ? (exiting ? COURIER_EXIT_MS : COURIER_ARRIVAL_MS)
+      : satellites.length ? chapterSatelliteDuration(exiting, flightMs, coreCaptionFlight ? captions.length : 0)
       : exiting ? 650 : homeEntry ? homeTextChoreography(0, copy.initial).duration : TEXT_ENTRY_MS;
     const readingDeparture = exiting && reading && readingAmount.current < 1 ? readingAmount.current : null;
     let readingStartedAt;
@@ -92,10 +108,10 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     });
     if (homeEntry) root.dataset.meridianRise = copy.initial ? '0' : '1';
     const identity = homeEntry && copy.initial ? root.querySelector('.archive-identity') : null;
-    const role = root.querySelector('.intro-role-orbit');
+    const role = root.querySelector(homeEntry ? '.ecliptic-credit' : '.intro-role-orbit');
     const stagedNodes = {
-      role: [...root.querySelectorAll('.intro-role-orbit, .intro-actions')],
-      motto: [...root.querySelectorAll('.intro-manifesto, .intro-gate-entry, .lore-parchment')],
+      role: [...root.querySelectorAll('.ecliptic-credit, .intro-actions')],
+      motto: [...root.querySelectorAll('.intro-manifesto, .intro-gate-entry')],
     };
     const revealStagedNodes = () => Object.values(stagedNodes).flat().forEach(node => node.removeAttribute('data-home-awaiting'));
     const saved = new Map();
@@ -111,6 +127,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     };
     const finish = () => {
       if (disposed) return;
+      clearTyping();
       reading?.removeAttribute('data-chronicle-awaiting');
       readingAmount.current = 1;
       heldChapterMasks.current?.();
@@ -119,8 +136,9 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         interruptedHome.current = null;
         // Gate before React commits the replacement, not one animation frame later.
         delete root.dataset.chapterCopyReady;
-        setCopy({ index: latest.current.activeIndex, phase: 'entering', initial: false });
+        setCopy({ index: latest.current.activeIndex, phase: 'entering', initial: false, crossing: copy.crossing });
       } else {
+        courier?.style.removeProperty('--flight-x');
         resetSatellites();
         revealStagedNodes();
         if (homeEntry) {
@@ -129,12 +147,20 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         }
         finishTracerContourTransition(root, tracerOwner.current);
         root.dataset.chapterCopyReady = 'true';
-        setCopy(current => ({ ...current, phase: 'idle', initial: false }));
+        setCopy(current => ({ ...current, phase: 'idle', initial: false, crossing: false }));
       }
     };
     const draw = () => {
       const renderer = rendererRef.current;
+      // Use the chapter clock, including when a departure interrupts an arrival.
+      // Clear the far edge before the chapter unmounts, even on slow frames.
+      if (courier) {
+        const t = Math.max(0, Math.min(1, elapsed / (duration * (exiting ? .88 : 1))));
+        const x = exiting ? departureX + (96 - departureX) * t * (.32 + .68 * t) : -66 * (1 - t) ** 2;
+        courier.style.setProperty('--flight-x', `${x}vw`);
+      }
       renderer.draw(progress);
+      if (!exiting) renderer.draw(Math.min(1, (elapsed + lead) / 520), 'guide');
       if (homeDeparture) {
         for (const channel of ['role', 'motto']) renderer.draw(homeDeparture[channel] * (1 - progress), `${channel}-departure`);
       }
@@ -202,7 +228,13 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const maskTargets = () => {
       const renderer = rendererRef.current;
       const targets = findTextTargets(root).filter(node => !identity?.contains(node));
-      targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter, .case-engraving, .hobbies-chapter) [data-contour-visual]'));
+      // These figures change with the journey, not the palette. Never
+      // snapshot the wings in mid-stroke for a season or appearance swap.
+      if (!copy.crossing) targets.push(...root.querySelectorAll('.journey-dissolve'));
+      // Theme changes already mask the two live solar surfaces separately.
+      if (copy.index === 6) targets.push(...root.querySelectorAll('.contact-outpost [data-live-contour-art]'));
+      targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter, .case-engraving, .hobbies-chapter, .contact-outpost, .spatial-lore-guide:not(.is-collapsed)) [data-contour-visual]'));
+      if (exiting) targets.push(...root.querySelectorAll('.archive-scene.active .archive-chapter-title:not(.ecliptic-title)'));
       if (role) targets.push(role);
       if (identity) targets.push(identity);
       for (const node of targets) {
@@ -210,6 +242,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         if (node.closest('.chronicle-passage[aria-hidden="true"]')) continue;
         if (node.closest('[data-chapter-flight-label]')) continue;
         if (node.closest('.archive-scene[aria-hidden="true"]')) continue;
+        if (!exiting && node.closest('.archive-chapter-title, .lore-leaf p, .lore-bearing')) continue;
+        if (homeEntry && node.matches('.intro-role-orbit')) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
         node.dataset.chapterTextMask = 'true';
@@ -220,7 +254,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         // Mask each face on the same clock. Masking their common ancestor
         // would isolate backdrop-filter from the scenery until the last frame.
         const stagedReading = reading?.contains(node) && (!exiting || readingDeparture !== null);
-        const channel = stagedReading ? 'chronicle-reading' : node === identity ? 'identity' : retreating ? `${homeFace}-departure` : homeFace;
+        const channel = !exiting && node.closest('.spatial-lore-guide') ? 'guide'
+          : stagedReading ? 'chronicle-reading' : node === identity ? 'identity' : retreating ? `${homeFace}-departure` : homeFace;
         // Home anchors translate with the painting. Move the baked contour
         // with the text instead of chasing its fractional screen position.
         const mask = renderer.mask(rect, exiting && !retreating && !stagedReading ? 'outgoing' : 'incoming', sx, sy, channel, false,
@@ -236,6 +271,11 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       rendererRef.current.configure(resource.image, projection,
         getTracerSceneField(latest.current.theme, SCENE_INDICES[copy.index]), width, height);
       startedAt ??= document.timeline.currentTime ?? performance.now();
+      if (!exiting) {
+        clearTyping();
+        typing.current = typeChapter(root, startedAt);
+        elapsed = (document.timeline.currentTime ?? performance.now()) - startedAt - lead;
+      }
       if (satellites.length) {
         const currentOffsets = offsets();
         const docks = satellites.map((node, index) => {
@@ -254,7 +294,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           if (exiting && departureAt === undefined) {
             animation.pause();
             animation.currentTime = 0;
-          } else animation.startTime = exiting ? departureAt : startedAt;
+          } else animation.startTime = exiting ? departureAt : startedAt + lead;
           return animation;
         });
       }
@@ -300,12 +340,13 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         configure();
         root.dataset.chapterCopyReady = 'true';
         const tick = now => {
-          elapsed = now - startedAt;
+          elapsed = now - startedAt - lead;
           progress = shapePassageProgress(elapsed / (exiting ? 650 : TEXT_ENTRY_MS));
           draw();
           root.dataset.chapterCopyProgress = progress.toFixed(3);
           const running = exiting && flights.length ? departureAt === undefined || now - departureAt < flightMs : elapsed < duration;
-          if (running || (reading && !exiting && readingAmount.current < 1)) frame = requestAnimationFrame(tick);
+          const writing = !exiting && elapsed + lead < LORE_DURATION_MS && typing.current.length > 1;
+          if (running || writing || (reading && !exiting && readingAmount.current < 1)) frame = requestAnimationFrame(tick);
           else finish();
         };
         frame = requestAnimationFrame(tick);
@@ -324,6 +365,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       window.removeEventListener('resize', resize);
       reduced.removeEventListener('change', preference);
       if (!exiting && !reduced.matches && latest.current.activeIndex !== copy.index) {
+        typing.current.forEach(animation => { if (animation.playState === 'running') animation.pause(); });
         if (flights.length) offsets().forEach(({ x, y }, index) => {
           satellites[index].style.setProperty('--satellite-flight-x', `${x}px`);
           satellites[index].style.setProperty('--satellite-flight-y', `${y}px`);
@@ -339,7 +381,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
             if (!nextMasks?.has(node)) delete node.dataset.chapterTextMask;
           });
         };
-      }
+      } else clearTyping();
       cancelFlights();
       restoreMasks();
       if (exiting || reduced.matches || latest.current.activeIndex === copy.index) resetSatellites();
@@ -349,7 +391,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       }
       delete root.dataset.chapterCopyProgress;
     };
-  }, [ref, enabled, copy.index, copy.phase, copy.initial]);
+  }, [ref, enabled, copy.index, copy.phase, copy.initial, copy.crossing]);
 
   useLayoutEffect(() => {
     const root = ref.current;

@@ -69,10 +69,9 @@ export const caseStudyStyles = `
   .satellite-globe-skin > canvas:not([data-globe-painted]),
   .satellite-globe-skin > canvas[data-globe-painted] + img { visibility: hidden; }
   .archive-viewport .case-project-name {
-    font: 600 17px/1.13 var(--font-display);
+    font: 400 17px/1.13 var(--chapter-title-font);
     text-wrap: balance;
     overflow-wrap: anywhere;
-    text-transform: uppercase;
   }
   .case-project-satellite:not([data-project="telemetry"]):is(:hover, [aria-pressed="true"]) .case-project-name {
     text-decoration: underline;
@@ -131,7 +130,7 @@ export const caseStudyStyles = `
   .case-engraving-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; min-width: 0; }
   .case-engraving-heading > div { min-width: 0; }
   .case-engraving .case-folio { margin: 0 0 7px; font: 700 13px/1.1 var(--font-navigation); color: var(--engraved-muted); }
-  .case-engraving h3 { margin: 0; font: 32px/1.05 var(--font-display); text-transform: uppercase; overflow-wrap: anywhere; }
+  .case-engraving h3 { margin: 0; font: 400 32px/1.05 var(--chapter-title-font); overflow-wrap: anywhere; }
   .case-engraving h3:focus { outline: none; }
   .case-index-controls {
     position: relative;

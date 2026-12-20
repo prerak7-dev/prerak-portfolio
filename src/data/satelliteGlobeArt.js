@@ -6,7 +6,11 @@ export function satelliteGlobeAtlas(appearance) {
 
 export const SATELLITE_GLOBE_RUNTIME_ASSETS = APPEARANCE_IDS.map(satelliteGlobeAtlas);
 
+export const isSolarGlobe = group => group === 'navigation' || group === 'github';
+
 const turns = {
+  navigation: [[5, 20], [55, 23], [110, 19], [155, 21], [219, 25], [264, 22], [315, 24]],
+  github: [[126, 31]],
   cores: [[0, -22], [72, 25], [144, -21], [216, 27], [288, -31]],
   projects: [[-20, 38], [108, 45], [205, 34]],
   experience: [[30, 37], [153, -43], [264, 34], [92, -39], [330, 46]],

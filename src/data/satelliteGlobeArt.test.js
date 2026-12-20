@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { SATELLITE_GLOBE_RUNTIME_ASSETS, satelliteGlobeTurn } from './satelliteGlobeArt.js';
 import { satelliteGold, satelliteSun } from './satelliteLight.js';
+import { solarShadow } from './coresGlobeArt.js';
 import { SEASONS } from './themeAppearance.js';
 
 test('each season carries its own gold through the day/night handoff', () => {
@@ -12,6 +13,7 @@ test('each season carries its own gold through the day/night handoff', () => {
     assert.deepEqual(satelliteGold(season + '-light'), [r, g, b]);
   }
   assert.equal(new Set(SEASONS.map(s => satelliteGold(s).join())).size, SEASONS.length);
+  assert.equal(new Set(SEASONS.map(s => solarShadow(s).join())).size, SEASONS.length);
 });
 
 test('satellites face the scene light in screen space on wide and portrait layouts', () => {
@@ -37,7 +39,10 @@ test('every appearance has a seasonal spherical atlas in the production asset li
 });
 
 test('each satellite makes a continuous closed longitude rotation', () => {
-  for (const [group, periods] of [['cores', [22, 25, 21, 27, 31]], ['projects', [38, 45, 34]], ['experience', [37, 43, 34, 39, 46]]]) {
+  for (const [group, periods] of [
+    ['cores', [22, 25, 21, 27, 31]], ['projects', [38, 45, 34]], ['experience', [37, 43, 34, 39, 46]],
+    ['navigation', [20, 23, 19, 21, 25, 22, 24]], ['github', [31]],
+  ]) {
     const start = periods.map((_, index) => satelliteGlobeTurn(group, index, 0));
     assert.equal(new Set(start).size, periods.length);
     periods.forEach((period, index) => {

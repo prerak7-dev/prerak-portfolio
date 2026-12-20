@@ -189,10 +189,4 @@ export const coresCompositionStyles = `
     .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading h2 { font-size: 23px !important; }
     .archive-app .archive-viewport .contour-cores[data-short="true"] .cores-chapter-heading .cores-chapter-subtitle { font-size: 22px !important; }
   }
-  @media (min-width: 1200px) and (min-height: 600px) {
-    .archive-app .archive-viewport[data-chapter="cores"] .spatial-lore-guide .lore-parchment {
-      bottom: var(--core-lore-bottom, 45vh); width: min(340px, 20vw);
-      max-height: var(--core-lore-height, 200px);
-    }
-  }
 `;

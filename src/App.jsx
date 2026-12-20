@@ -13,7 +13,6 @@ import {
   GATEWAY_FRAME_COUNT,
   GATEWAY_GEOMETRY_KEYFRAME_INDICES,
 } from './data/cinematicAssets.js';
-import { chapterCelestialSources, getChapterCelestialAsset } from './data/chapterRailCelestialData.js';
 import { caseStudyMoonAsset } from './data/caseStudyArt.js';
 import { loreAvatarSources, getLoreAvatarState } from './data/loreAvatarData.js';
 import { profile } from './data/portfolioData.js';
@@ -202,7 +201,6 @@ export default function App() {
       getCinematicGeometryAsset('default-light', 0, 0),
     ].map(resolveAsset);
     const interfaceAssets = [
-      ...chapterCelestialSources,
       ...loreAvatarSources,
       profile.photo,
     ].filter(Boolean);
@@ -408,7 +406,6 @@ export default function App() {
       ),
       nextThemeSeasonalVines ? preloadImageUrl(nextThemeSeasonalVines, 'high') : Promise.resolve(null),
       preloadImageUrls([
-        getChapterCelestialAsset(nextTheme),
         getLoreAvatarState(nextTheme, spatialChapters[activeIndex]?.id).src,
         ...([1, 2].includes(sceneIndex) ? [resolveAsset(caseStudyMoonAsset(nextTheme))] : []),
       ], 2),
@@ -424,6 +421,8 @@ export default function App() {
         return;
       }
       if (reduceMotion) {
+        if (sceneIndex === 5) await prepareContourPaintings({ toImage, toTheme: nextTheme, targetSceneIndex: sceneIndex });
+        if (themeRequestRef.current !== requestId) return;
         setTheme(nextTheme);
         themeTransitionBusyRef.current = false;
       } else {
@@ -500,6 +499,7 @@ export default function App() {
         return;
       }
       if (reducedMotion) {
+        if (targetSceneIndex === 5) await prepareContourPaintings({ toImage, toTheme: theme, targetSceneIndex });
         goToChapter(index, 'auto');
         finish();
         return;

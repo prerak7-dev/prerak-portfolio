@@ -2,9 +2,110 @@ import { GATE_WALLPAPER_DEPTH, HOME_TRAVELLER_DEPTH, WALLPAPER_ORBIT_DEPTH, WALL
 import { MERIDIAN_ECLIPSE_DEPTH, MERIDIAN_ECLIPSE_RISE, MERIDIAN_NIGHT_TERRAIN_EDGE } from '../data/meridianHome.js';
 import { MERIDIAN_NIGHT_LIMB_END } from '../data/meridianGlobe.js';
 import { SATELLITE_LIGHT_GLSL } from '../data/satelliteLight.js';
+import { MAX_DISCOVERIES } from './scenicDiscoveries.js';
 
 export const WALLPAPER_LAYERS_GLSL = `
   ${SATELLITE_LIGHT_GLSL}
+  // The blue shore matte includes the Home traveler. Sample its softer
+  // mip levels only around the cloak, at the same depth as the cliff.
+  float travelerRim(sampler2D matte, vec2 point, bool tall) {
+    vec2 center = tall ? vec2(.119, .485) : vec2(.084, .453);
+    vec2 extent = tall ? vec2(.076, .043) : vec2(.036, .064);
+    vec2 local = (point - center) / extent;
+    float reach = (1. - smoothstep(.6, 1., dot(local, local)))
+      * (1. - smoothstep(.52, .78, local.y));
+    if (reach <= 0.) return 0.;
+    vec2 uv = vec2(point.x, 1. - point.y);
+    float lod = log2(float(textureSize(matte, 0).x) * extent.x);
+    float figure = textureLod(matte, uv, 0.).b;
+    float edge = textureLod(matte, uv, lod - 3.8).b;
+    float haze = textureLod(matte, uv, lod - 1.65).b;
+    return reach * (1. - figure) * (.64 * edge + .46 * haze);
+  }
+
+  // Project a short dispersive wave packet onto the lake. A tap farther
+  // offshore makes a smaller, flatter wake. Return slopes, not painted rings.
+  vec2 lakeWake(vec2 p, float incoming, float horizon, float aspect) {
+    vec2 slope = vec2(0.);
+    float context = mix(uOutgoingDiscoveryContext, uIncomingDiscoveryContext, incoming);
+    for (int j = 0; j < ${MAX_DISCOVERIES}; j++) {
+      if (j >= uDiscoveryCount) break;
+      vec4 tap = uDiscoveries[j], origin = uDiscoveryOrigins[j];
+      if (abs(origin.z - context) > .1) continue;
+      float t = tap.z;
+      float near = smoothstep(0., .43, origin.y - horizon);
+      vec2 delta = p - origin.xy;
+      delta.x *= aspect;
+      delta.y /= (.14 + .21 * near);
+      delta /= max(.38, .57 + .57 * near + (p.y - origin.y) * 1.9);
+      float r = length(delta);
+      float front = .153 * t / (1. + .18 * t);
+      float trail = (front - r) / (.027 + .025 * t);
+      if (trail < -.6 || trail > 2.) continue;
+      float envelope = smoothstep(-.55, .06, trail) * exp(-1.24 * trail * trail);
+      float crest = cos(trail * (8. + 3. * t + 2. * trail));
+      slope += delta / max(.012, r) * (crest * envelope * tap.w / (1. + .72 * t));
+    }
+    return slope;
+  }
+
+  vec3 contactLake(sampler2D painting, sampler2D lake, sampler2D shore, vec2 p,
+                   vec2 shift, float incoming, float aspect, float day, vec3 gold) {
+    bool tall = aspect < 1.;
+    float horizon = tall ? .583 : .391;
+    float depth = clamp((p.y - horizon) / (tall ? .34 : .56), 0., 1.);
+    vec2 wake = lakeWake(p, incoming, horizon, aspect);
+    float time = uActorTime;
+    // Use the paper as two intersecting fields of small wave facets. The
+    // short strokes compress into the horizon and lengthen toward the shore.
+    vec2 uv = vec2(.5 + (p.x - .5) * (tall ? .52 : .95), .025 + depth * .925);
+    float swell = sin(uv.y * 46. + uv.x * 11. - time * .83)
+                + .55 * sin(uv.y * 85. - uv.x * 17. - time * 1.13);
+    uv.y += (.001 + depth * .003) * swell;
+    uv += wake * vec2(.009, .016);
+    float grain = linearToCssSpace(readPainting(lake, uv).rgb).g - .42;
+    vec2 chop = vec2(.88 - .74 * uv.x + .021 * sin(time * .22), .09 + .81 * uv.y - .005 * swell);
+    float crosswind = linearToCssSpace(readPainting(lake, chop).rgb).g - .42;
+    float facet = grain + .62 * crosswind + .013 * swell;
+    float slope = facet + .18 * wake.y + .052 * wake.x;
+    // Diffuse the painted sky across broken horizontal facets. Keep the
+    // palette of the clouds without mirroring the hard edge of the planet.
+    float spread = .24 + depth;
+    vec2 reflected = vec2(p.x + shift.x * .6 + .053 * slope, horizon - .026 - depth * .37);
+    reflected.y += (.58 * slope + .019 * swell) * spread;
+    reflected.y = min(reflected.y, horizon - .025);
+    vec3 sky = linearToCssSpace(readPainting(painting, reflected).rgb);
+    vec3 high = linearToCssSpace(readPainting(painting, vec2(reflected.x + crosswind * .19,
+      horizon - .11 - .19 * depth - .24 * grain)).rgb);
+    vec3 cloud = mix(sky, high, .44);
+    vec3 ink = mix(vec3(.145,.151,.172), vec3(.805,.79,.77), day);
+    vec3 water = mix(ink, cloud, .43) + (.081 - .077 * depth) * (1. - day * .63);
+    water += facet * mix(.72, .48, day);
+    // Reflect the small sun as a broken path of gold, wider toward the viewer.
+    vec2 sun = mix(uOutgoingActorRegions[1].xy, uIncomingActorRegions[1].xy, incoming);
+    float offset = (p.x - sun.x + shift.x * .6) * aspect + (.055 + .27 * depth) * slope;
+    float width = (.022 + depth * .112) * (tall ? .57 : 1.);
+    float dx = offset / width;
+    float sparkle = smoothstep(.02, .155, slope);
+    float streak = exp(-dx * dx) * (.12 + .84 * sparkle) * exp(-depth * 2.8);
+    float haze = exp(-abs(dx) * .33 - depth * 5.) * .18;
+    vec3 light = mix(gold, vec3(1.), .33);
+    water += light * (streak + haze) * mix(1., .54, day);
+    water += light * (.085 * sparkle + .046 * wake.y) - .026 * abs(wake.x);
+    // The near bank interrupts the sky. Sample its displaced silhouette at
+    // three depths for a narrow broken penumbra along the actual coastline.
+    if (depth > .41) {
+      vec2 bank = p + shift * (${HOME_TRAVELLER_DEPTH} - 1.03);
+      bank.x += .025 * slope;
+      vec2 stepDown = vec2(.003 * swell, (tall ? .008 : .015) * (1. + clamp(slope * 3., -.7, 1.)));
+      float shade = .47 * readPainting(shore, bank + stepDown).r
+                  + .34 * readPainting(shore, bank + stepDown * 2.6).r
+                  + .19 * readPainting(shore, bank + stepDown * 5.3).r;
+      water = mix(water, high * .63, shade * smoothstep(.41, .54, depth) * .46);
+    }
+    return cssSpaceToLinear(clamp(water, 0., 1.));
+  }
+
   vec3 decodeWallpaperPaper(vec3 paper, vec3 source, float deltaEncoding) {
     if (deltaEncoding < .5) return paper;
     vec3 delta = (paper * 255. - 128.) / 127.;
@@ -282,6 +383,24 @@ export const WALLPAPER_LAYERS_GLSL = `
     else {
       if (!registeredSky) color += (animated.rgb - readPainting(original, actorPoint).rgb) * (1. - faceCoverage);
       coverage = paintCoverage;
+    }
+    if (coast) {
+      vec2 waterPoint = point - shift * ${HOME_TRAVELLER_DEPTH};
+      float surface = readPainting(shoreMatte, waterPoint).b;
+      float bank = readPainting(shoreMatte, point - shift * 1.03).r;
+      float disk = readPainting(sceneMatte, point - shift * .14).b;
+      float depth = waterPoint.y - (tall ? .581 : .387);
+      float lake = surface * (1. - bank) * (1. - disk) * smoothstep(0., .022, depth);
+      if (lake > .001) {
+        color = mix(color, contactLake(original, eclipse, shoreMatte, waterPoint, shift, incoming, size.x / size.y, daylight, sunlight.rgb), lake);
+        coverage = 1.;
+      }
+    }
+    if (homeSky && enabled > 0.) {
+      float aura = travelerRim(shoreMatte, point - shift * ${HOME_TRAVELLER_DEPTH}, tall)
+        * enabled * mix(1., .74, daylight);
+      color = mix(color, mix(uOutgoingAura, uIncomingAura, incoming), aura);
+      coverage = max(coverage, aura);
     }
     // Illuminate the registered surface, not the rotating pigment. Include
     // the outer bloom in the idle pass even where the original matte ends.

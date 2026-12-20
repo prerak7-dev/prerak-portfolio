@@ -36,6 +36,7 @@ import { getWallpaperLayers, getWallpaperMoon } from '../data/wallpaperLayers.js
 import { caseStudyGeometry, caseStudySurface } from '../data/caseStudyArt.js';
 import { isLightAppearance } from '../data/themeAppearance.js';
 import { satelliteGold } from '../data/satelliteLight.js';
+import { travelerAura } from '../data/travelerLight.js';
 import { caseStudyLens } from '../state/caseStudyLens.js';
 import { WALLPAPER_LAYERS_GLSL } from '../utils/wallpaperLayerShader.js';
 import { preloadImageUrl } from '../utils/preloadAssets.js';
@@ -135,6 +136,7 @@ const FRAGMENT_SHADER = `
   uniform sampler2D uOutgoingEclipse, uIncomingEclipse;
   uniform float uOutgoingEclipseDaylight, uIncomingEclipseDaylight;
   uniform vec4 uOutgoingSunlight, uIncomingSunlight;
+  uniform vec3 uOutgoingAura, uIncomingAura;
   uniform float uOutgoingEclipseRise, uIncomingEclipseRise, uEclipseTurn;
   uniform float uOutgoingLayers, uIncomingLayers;
   uniform float uOutgoingTerrain, uIncomingTerrain;
@@ -427,6 +429,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         uOutgoingEclipse: { value: null }, uIncomingEclipse: { value: null },
         uOutgoingEclipseDaylight: { value: 0 }, uIncomingEclipseDaylight: { value: 0 },
         uOutgoingSunlight: { value: new THREE.Vector4() }, uIncomingSunlight: { value: new THREE.Vector4() },
+        uOutgoingAura: { value: new THREE.Color() }, uIncomingAura: { value: new THREE.Color() },
         uOutgoingEclipseRise: { value: 0 }, uIncomingEclipseRise: { value: 0 }, uEclipseTurn: { value: 0 },
         uOutgoingTerrain: { value: 0 }, uIncomingTerrain: { value: 0 },
         uOutgoingPaperDelta: { value: 0 }, uIncomingPaperDelta: { value: 0 },
@@ -583,12 +586,12 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
             renderer.initTexture(geometryTextures.get(image));
           } else {
             renderer.initTexture(getSceneTexture(image));
-            if (!reducedMotion) {
-              const entry = getWallpaperLayers(image.currentSrc || image.src);
+            const entry = getWallpaperLayers(image.currentSrc || image.src);
+            if (!reducedMotion || entry?.lake) {
               const pending = prepareWallpaperLayers(image);
               // Cold chapter depth data must not hold up the contour reveal.
               // Its displacement ramps in after all of its textures arrive.
-              if (entry?.delta && !wallpaperTextures.has(entry)) continue;
+              if (entry?.delta && !entry.lake && !wallpaperTextures.has(entry)) continue;
               const layers = await pending;
               if (disposed) return;
               if (layers && image === toImage && image !== fromImage) layers.readyAt = -Infinity;
@@ -622,16 +625,27 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     const isBootCanvas = className.includes('boot-contour-dissolve');
     let eclipseStartedAt;
     let eclipseFirstRiseAt;
-    let coreAtlas;
-    const syncCoreWallpaper = strength => {
-      if (isBootCanvas) return;
-      if (!coreAtlas?.isConnected) coreAtlas = wallpaperRoot?.querySelector('.core-atlas');
-      if (!coreAtlas) return;
-      const offset = material.uniforms.uWallpaperOffset.value;
-      const depth = .92 * strength * wallpaperReveal(offset.length() * strength);
-      setCachedStyleProperty(coreAtlas, '--atlas-depth-x', `${(offset.x * depth).toFixed(2)}px`);
-      setCachedStyleProperty(coreAtlas, '--atlas-depth-y', `${(offset.y * depth).toFixed(2)}px`);
+    const bindArtworkDepth = (selector, property, scale) => {
+      let artwork;
+      return (strength, projection) => {
+        if (isBootCanvas || (!strength && !artwork && !projection)) return;
+        if (!artwork?.isConnected) artwork = wallpaperRoot?.querySelector(selector);
+        if (!artwork) return;
+        const offset = material.uniforms.uWallpaperOffset.value;
+        const depth = scale * strength * wallpaperReveal(offset.length() * strength);
+        setCachedStyleProperty(artwork, `${property}-x`, `${(offset.x * depth).toFixed(2)}px`);
+        setCachedStyleProperty(artwork, `${property}-y`, `${(offset.y * depth).toFixed(2)}px`);
+        if (projection) {
+          // Use the same cover crop as this frame, including orientation swaps.
+          for (const key of ['left', 'top', 'width', 'height']) {
+            setCachedStyleProperty(artwork, `--plate-${key}`, projection[key].toFixed(2) + 'px');
+          }
+        }
+      };
     };
+    const syncCoreWallpaper = bindArtworkDepth('.core-atlas', '--atlas-depth', .92);
+    const syncContactWallpaper = bindArtworkDepth('.contact-atlas', '--contact-depth', 1);
+    const syncJourney = bindArtworkDepth('.journey-plane', '--journey', HOME_TRAVELLER_DEPTH);
     let chronicleRegistered = false;
     const syncChronicleWallpaper = (side, projection) => {
       if (isBootCanvas || !wallpaperRoot || (!side && !chronicleRegistered)) return;
@@ -680,6 +694,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
     const clear = (reason = 'idle') => {
       if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
+      syncJourney(0);
+      syncContactWallpaper(0);
       syncChronicleWallpaper();
       canvas.style.visibility = 'hidden';
       canvas.dataset.sealState = reason;
@@ -701,18 +717,20 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (!entry) return null;
       if (wallpaperTextures.has(entry)) return wallpaperTextures.get(entry);
       if (!wallpaperRequests.has(entry)) {
-        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse ?? entry.solarAtlas, entry.gateContour];
+        // Contact has no rotating globe atlas, so the lake reuses that sampler.
+        const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse ?? entry.solarAtlas ?? entry.lake, entry.gateContour];
         const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
           .then(async ([backing, matte, sceneMatte, sky, clean, eclipse, gateContour]) => {
             if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
               || ((entry.sky || entry.water) && !sky?.naturalWidth)
               || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))
-              || (entry.solarAtlas && !eclipse?.naturalWidth)) {
+              || ((entry.solarAtlas || entry.lake) && !eclipse?.naturalWidth)) {
               if (!disposed) wallpaperTextures.set(entry, null);
               return null;
             }
             const textures = {
-              backing: createTexture(backing, !entry.delta), matte: createTexture(matte),
+              backing: createTexture(backing, !entry.delta),
+              matte: createTexture(matte, false, false, Boolean(entry.eclipse)),
               paperDelta: Boolean(entry.delta),
               sceneMatte: createTexture(sceneMatte), readyAt: performance.now(),
               sky: sky ? createTexture(sky, !entry.water) : null,
@@ -744,6 +762,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
               textures.readyAt = performance.now();
             }
             wallpaperTextures.set(entry, textures);
+            if (entry.lake && reducedMotion) scheduleDraw();
             return textures;
           }).catch(() => {
             if (!disposed) wallpaperTextures.set(entry, null);
@@ -827,6 +846,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       const clean = setWallpaperLayers(side, image, enabled && !isBootCanvas, appearance);
       const [r, g, b] = satelliteGold(appearance);
       material.uniforms[`u${side}Sunlight`].value.set(r * r, g * g, b * b, enabled ? sceneIndex : -1);
+      if (sceneIndex === 0) material.uniforms[`u${side}Aura`].value.set(travelerAura(appearance));
       const portrait = image.naturalHeight > image.naturalWidth;
       material.uniforms[`u${side}DiscoveryContext`].value = enabled ? discoveryContext(sceneIndex, appearance, portrait) : -1;
       const key = `${sceneIndex}:${portrait}:${enabled}`;
@@ -845,7 +865,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const drawRestingSubjects = sceneIndex => {
       const image = getProjectionNode(sceneIndex);
-      if (!image?.complete || !image.naturalWidth || material.uniforms.uActorStrength.value <= 0) {
+      if (!image?.complete || !image.naturalWidth || (material.uniforms.uActorStrength.value <= 0 && sceneIndex !== 5)) {
         clear('idle');
         return;
       }
@@ -866,6 +886,9 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         clean ? projection.height : 0, material.uniforms.uOutgoingEclipseRise.value);
       else syncHomeWallpaper(0);
       syncCoreWallpaper(sceneIndex === 1 ? material.uniforms.uOutgoingLayers.value : 0);
+      if (sceneIndex > 0 && sceneIndex < 5) syncJourney(material.uniforms.uOutgoingLayers.value, projection);
+      if (sceneIndex === 5) syncContactWallpaper(material.uniforms.uOutgoingLayers.value, projection);
+      else syncContactWallpaper(0);
       if (sceneIndex === 3) syncChronicleWallpaper('Outgoing', projection);
       else syncChronicleWallpaper();
       canvas.style.visibility = 'visible';
@@ -932,6 +955,14 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       frame = 0;
       if (disposed || document.hidden) return;
       if (reducedMotion) {
+        const { blend } = resolveTransition();
+        if (!isBootCanvas && blend.fromIndex === 5 && !themeTransition.active) {
+          material.uniforms.uActorStrength.value = 0;
+          material.uniforms.uDiscoveryCount.value = 0;
+          material.uniforms.uWallpaperOffset.value.set(0, 0);
+          drawRestingSubjects(5);
+          return;
+        }
         clear('reduced-motion');
         return;
       }
@@ -988,6 +1019,14 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
         && sealPose.angle > .00001 && !className.includes('boot-contour-dissolve');
       const continuingSeal = themeTransitionActive && themeTransition.gateEntry
         && themeTransition.sceneIndex === 0 && themeTransition.targetSceneIndex === 1;
+
+      // Education and Experience share one sky and foreground. Keep their
+      // live clock and parallax, even as the chapter UI changes hands.
+      if (themeTransitionActive && themeTransition.kind === 'chapter'
+        && themeTransition.sceneIndex === 3 && themeTransition.targetSceneIndex === 3) {
+        drawRestingSubjects(3);
+        return;
+      }
 
       if (themeTransitionActive) {
         progress = continuingSeal ? gatePassageProgress(themeTransition.linearProgress) : themeTransition.progress;
@@ -1171,6 +1210,17 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       else syncHomeWallpaper(0);
       syncCoreWallpaper(outgoingSceneIndex === 1 ? material.uniforms.uOutgoingLayers.value
         : incomingSceneIndex === 1 ? material.uniforms.uIncomingLayers.value : 0);
+      // The traveler's footing changes with the copy handoff, not when the
+      // destination is selected. Keep the outgoing crop until he disappears.
+      const departing = wallpaperRoot?.dataset.chapterCopyPhase === 'exiting';
+      const journeyScene = departing ? outgoingSceneIndex : incomingSceneIndex;
+      if (journeyScene > 0 && journeyScene < 5) {
+        syncJourney(departing ? material.uniforms.uOutgoingLayers.value : material.uniforms.uIncomingLayers.value,
+          departing ? projection : incomingProjection);
+      }
+      if (outgoingSceneIndex === 5) syncContactWallpaper(material.uniforms.uOutgoingLayers.value, projection);
+      else if (incomingSceneIndex === 5) syncContactWallpaper(material.uniforms.uIncomingLayers.value, incomingProjection);
+      else syncContactWallpaper(0);
       if (outgoingSceneIndex === 3) syncChronicleWallpaper('Outgoing', projection);
       else if (incomingSceneIndex === 3) syncChronicleWallpaper('Incoming', incomingProjection);
       else syncChronicleWallpaper();
@@ -1303,6 +1353,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       wallpaper?.dispose();
       if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
+      syncJourney(0);
+      syncContactWallpaper(0);
       syncChronicleWallpaper();
       unregisterPreparer();
       window.cancelAnimationFrame(frame);

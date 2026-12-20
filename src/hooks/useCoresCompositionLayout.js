@@ -29,7 +29,6 @@ export function useCoresCompositionLayout(ref, isActive) {
     const image = document.querySelector('.cores-plate .environment-living-layer img');
     const header = document.querySelector('.archive-header');
     const rail = document.querySelector('.chapter-rail');
-    const lore = document.querySelector('.spatial-lore-guide');
     const desktop = matchMedia('(min-width: 1024px) and (min-height: 551px) and (pointer: fine)');
     let layout;
     let needsLayout = true;
@@ -37,8 +36,6 @@ export function useCoresCompositionLayout(ref, isActive) {
     let contentTop;
     let headingHeight;
     let introMetrics;
-    let loreBottom;
-    let loreScale;
     const readChrome = () => {
       const compact = matchMedia(NAV_COMPACT_QUERY).matches;
       const bottom = (compact ? rail : header)?.getBoundingClientRect().bottom || 80;
@@ -58,9 +55,6 @@ export function useCoresCompositionLayout(ref, isActive) {
         })),
         names: sunNames.map(name => ({ width: name.offsetWidth, height: name.offsetHeight })),
       };
-      const loreBounds = lore?.getBoundingClientRect();
-      loreBottom = loreBounds?.bottom || innerHeight;
-      loreScale = loreBounds?.height / lore?.offsetHeight || 1;
     };
     const place = (element, area) => Object.entries(area).forEach(([key, value]) =>
       setCachedStyleProperty(element, `--core-${key}`, `${value.toFixed(2)}px`));
@@ -81,9 +75,6 @@ export function useCoresCompositionLayout(ref, isActive) {
       place(heading, layout.heading);
       place(detail, layout.detail);
       place(footer, layout.footer);
-      // Fixed-position lore lives inside a scaled guide, unlike the scene labels.
-      setCachedStyleProperty(viewport, '--core-lore-bottom', `${((loreBottom - layout.anchors[2].top + 24) / loreScale).toFixed(2)}px`);
-      setCachedStyleProperty(viewport, '--core-lore-height', `${(Math.max(60, layout.anchors[2].top - contentTop - 40) / loreScale).toFixed(2)}px`);
     };
     const measure = frame => {
       const moving = !viewport.classList.contains('chapter-settled');
@@ -110,15 +101,12 @@ export function useCoresCompositionLayout(ref, isActive) {
     observer.observe(heading);
     if (header) observer.observe(header);
     if (rail) observer.observe(rail);
-    if (lore) observer.observe(lore);
     window.addEventListener('resize', resize, { passive: true });
     image?.addEventListener('load', resize);
     return () => {
       animation.dispose(); observer.disconnect();
       window.removeEventListener('resize', resize);
       image?.removeEventListener('load', resize);
-      setCachedStyleProperty(viewport, '--core-lore-bottom', '');
-      setCachedStyleProperty(viewport, '--core-lore-height', '');
     };
   }, [ref, isActive, portrait]);
 }

@@ -57,12 +57,26 @@ export const homeCompositionStyles = `
   .archive-app .archive-viewport .chapter-rail .chapter-celestial-marker::after {
     content: none !important; display: none !important;
   }
+  .rail-sun, .contact-sun {
+    display: block; position: absolute; inset: 6%; pointer-events: none;
+    transition: scale .45s cubic-bezier(.2,.7,.32,1);
+  }
+  .chapter-rail-list button:is(.active,:hover,:focus-visible) .rail-sun,
+  .shore-star:is(:hover,:focus-visible) .contact-sun { scale: 1.1; }
+  .archive-app .archive-viewport :is(.chapter-rail .rail-sun, .contact-sun) .satellite-globe-skin > img {
+    inset: 3%; width: 94%; height: 94%; border-radius: 50%; object-fit: cover;
+    animation: none !important; transform: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rail-sun, .contact-sun { transition: none; }
+  }
   .archive-app .archive-viewport .chapter-rail button:focus-visible strong { outline: 1px solid currentColor; outline-offset: 4px; }
   .archive-app .archive-viewport .spatial-lore-guide,
   .archive-app .archive-viewport .spatial-lore-guide.is-collapsed {
     --lore-dock-right: max(24px, env(safe-area-inset-right));
-    --lore-dock-bottom: clamp(88px, 14dvh, 160px);
-    --lore-avatar-size: 90px;
+    --lore-dock-bottom: max(3dvh, env(safe-area-inset-bottom));
+    --lore-avatar-size: 78px;
+    z-index: 85;
     --scene-display-font: var(--chapter-title-font);
     --scene-display-weight: 400;
     --scene-display-case: none;
@@ -91,13 +105,32 @@ export const homeCompositionStyles = `
   .archive-app .archive-viewport .lore-avatar-image { animation: none !important; transition: none !important; }
   .archive-app .archive-viewport .lore-toggle svg { width: 22px; height: 22px; stroke-width: 1.5; }
   .archive-app .archive-viewport .spatial-lore-guide .lore-parchment {
-    position: fixed; inset: auto var(--lore-dock-right) calc(var(--lore-dock-bottom) + var(--lore-avatar-size) + 14px) auto;
-    width: min(380px, 27vw); height: auto;
-    min-height: 0; max-height: calc(100dvh - var(--lore-dock-bottom) - var(--lore-avatar-size) - 110px);
-    display: block; padding: 8px; margin: 0; overflow: hidden;
+    --pane-right: calc(var(--lore-dock-right) + var(--lore-avatar-size) + 8px);
+    position: absolute; inset: auto var(--pane-right) var(--lore-dock-bottom) auto;
+    width: min(356px, calc(100% - var(--pane-right) - max(12px, env(safe-area-inset-left)))); height: auto;
+    min-height: 0; max-height: calc(100dvh - var(--lore-dock-bottom) - 64px);
+    display: block; padding: 0; margin: 0; overflow: hidden;
     transform: none; text-align: left; transform-origin: initial; pointer-events: auto;
   }
-  .archive-app .archive-viewport .spatial-lore-guide.is-collapsed .lore-parchment { pointer-events: none; }
+  .archive-app .archive-viewport .spatial-lore-guide:is(.is-collapsed,.is-awaiting) .lore-parchment { display: none; pointer-events: none; }
+  .lore-leaf {
+    --chronicle-paper: var(--type-halo);
+    position: relative; isolation: isolate; flex: none;
+    margin-top: auto; padding: 13px 16px 15px; color: var(--type-ink);
+  }
+  .lore-bearing {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-bottom: 7px; font: 400 19px/1.1 var(--chapter-title-font) !important;
+  }
+  .lore-bearing svg { width: 62px; height: 20px; flex: none; color: var(--type-accent); }
+  .archive-app .archive-viewport .lore-leaf p {
+    --type-ink-color: var(--type-ink) !important; --ink-wash-images: none !important;
+  }
+  @media (max-height: 700px), (max-width: 1280px) {
+    .lore-leaf { padding: 9px 12px 10px; }
+    .lore-bearing { margin-bottom: 4px; font-size: 17px !important; }
+    .lore-bearing svg { width: 46px; }
+  }
   .archive-app .archive-viewport .spatial-lore-guide .lore-parchment p {
     width: 100%; margin: 0; padding: 0; text-align: left; text-indent: 0;
     font-size: 16px; line-height: 1.25;
@@ -366,20 +399,6 @@ export const homeCompositionStyles = `
       --lore-dock-bottom: max(clamp(56px, 9dvh, 64px), env(safe-area-inset-bottom));
       --lore-avatar-size: 64px;
     }
-    .archive-app .archive-viewport .spatial-lore-guide .lore-parchment {
-      position: absolute; left: auto; right: max(20px, env(safe-area-inset-right)); top: calc(var(--mobile-header-top) + 72px); bottom: calc(var(--lore-dock-bottom) + var(--lore-avatar-size) + 14px);
-      width: min(440px, calc(100% - 40px)); max-height: none; min-height: 0; height: auto;
-      display: flex; flex-direction: column;
-      padding: 6px 8px 12px; overflow: auto; overscroll-behavior: contain;
-      scrollbar-width: thin; transform: none; clip-path: none;
-    }
-    .archive-app .archive-viewport .spatial-lore-guide .lore-parchment p { flex: none; margin-top: auto; }
-    .archive-app .archive-viewport:has(.spatial-lore-guide:not(.is-collapsed)) .archive-scene-stack {
-      opacity: 0; visibility: hidden; pointer-events: none;
-    }
-    .archive-app .archive-viewport:has(.spatial-lore-guide:not(.is-collapsed)) .archive-scene-stack * {
-      visibility: hidden !important; pointer-events: none !important;
-    }
     .archive-viewport .contour-content { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; gap: 10px; }
     .archive-viewport .contour-content .contour-focus { flex: 1 0 auto; min-height: min-content; padding-block: 12px; }
     .archive-viewport .contour-content footer { padding-block: 4px; }
@@ -389,19 +408,12 @@ export const homeCompositionStyles = `
     .archive-viewport .case-focus-modes button { width: 44px; }
     .archive-viewport .case-focus-modes button span { display: none; }
   }
-  @media ${NAV_COMPACT_QUERY} {
-    .archive-app .archive-viewport .spatial-lore-guide .lore-parchment { top: calc(var(--mobile-nav-top) + 64px); }
-  }
   @media (orientation: portrait) and (max-height: 640px) {
     .archive-viewport .home-composition .intro-manifesto-line { font-size: calc(12px * var(--home-motto-scale)); }
   }
   @media ${NAV_LANDSCAPE_QUERY} {
     .archive-viewport .home-composition .intro-manifesto-line { font-size: calc(12px * var(--home-motto-scale)); }
     .archive-viewport .home-composition .intro-gate-entry { left: 20px; right: auto; bottom: calc(var(--mobile-dock-bottom) + 78px); }
-    .archive-app .archive-viewport .spatial-lore-guide .lore-parchment {
-      top: calc(var(--mobile-header-top) + 72px); left: max(20px, env(safe-area-inset-left)); right: auto;
-      width: min(440px, calc(50% - 32px));
-    }
   }
   @media (max-height: 700px) {
     .archive-viewport .contour-content { gap: 4px; }

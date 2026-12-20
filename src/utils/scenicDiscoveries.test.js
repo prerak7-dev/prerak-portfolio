@@ -24,6 +24,19 @@ test('drags and long presses do not trigger ripples', () => {
   assert(!isScenicTap({ x: 20, y: 30 }, { x: 22, y: 33 }, 900));
 });
 
+test('the Contact lake responds immediately and overlapping wakes settle independently', () => {
+  const field = createDiscoveryField();
+  const [target] = getScenicDiscoveries(5);
+  const point = { x: .37, y: .58 }, context = discoveryContext(5, 'default', false);
+  assert(field.trigger(target, point, context, 0));
+  assert(field.sample(100)[0].strength > .5);
+  assert(field.trigger(target, { ...point, x: .44 }, context, 400));
+  const [first, second] = field.sample(1500);
+  assert(first.strength < second.strength);
+  assert.equal(field.sample(3700).length, 1);
+  assert.deepEqual(field.sample(4100), []);
+});
+
 test('water ripples retain their lifetime, cooldown, and graceful interruption', () => {
   const field = createDiscoveryField(), [target] = getScenicDiscoveries(0);
   const point = { x: .5, y: .865 }, context = discoveryContext(0, 'default-light', false);

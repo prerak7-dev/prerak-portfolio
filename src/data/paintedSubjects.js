@@ -30,7 +30,7 @@ const LANDSCAPE = [
     subject('tidal bands', 'water', [.40, .855, .32, .075], 17, .006)],
   [subject('horizon arc', 'orbit', [.69, -.20, .60, .61], 32, .10, .05, .348),
     subject('distant moon', 'spin', [.698, .377, .011, .0196], 56, 1, .24),
-    subject('beacon sea', 'water', [.58, .69, .32, .13], 21, .004)],
+    subject('beacon sea', 'water', [.5, .611, .53, .228], 15, .004)],
 ];
 
 const PORTRAIT = [
@@ -52,7 +52,7 @@ const PORTRAIT = [
     subject('tidal bands', 'water', [.45, .895, .43, .068], 17, .006)],
   [subject('horizon arc', 'orbit', [.70, .14, 1.05, .42], 32, .10, .05, .56),
     subject('distant moon', 'spin', [.677, .576, .016, .008], 56, 1, .24),
-    subject('beacon sea', 'water', [.50, .775, .45, .125], 21, .004)],
+    subject('beacon sea', 'water', [.50, .713, .53, .135], 15, .004)],
 ];
 
 export function getPaintedSubjects(sceneIndex, portrait = false) {

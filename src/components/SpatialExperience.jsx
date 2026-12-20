@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePortraitArtwork } from '../hooks/usePortraitArtwork.js';
-import { Moon, Sun, Leaf, Flower2, Snowflake, ChevronLeft, ChevronRight, BookOpen, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { Moon, Sun, Leaf, Flower2, Snowflake, ChevronLeft, ChevronRight, BookOpen, Smartphone, Volume2, VolumeX, Mail, ArrowUpRight, Download } from 'lucide-react';
+import { typeLore } from '../utils/chapterTypewriter.js';
 import { getSeason, isLightAppearance, appearanceId } from '../data/themeAppearance.js';
+import { travelerAura } from '../data/travelerLight.js';
 import {
   projectArchitectures,
   spatialChapters,
@@ -9,7 +11,8 @@ import {
   spatialThemes,
 } from '../data/spatialPortfolioData.js';
 import { CINEMATIC_ASSET_GEOMETRY, getCinematicAssets } from '../data/cinematicAssets.js';
-import { getChapterCelestialAsset } from '../data/chapterRailCelestialData.js';
+import { SatelliteGlobe } from './SatelliteGlobe.jsx';
+import { SkyCourier } from './SkyCourier.jsx';
 import { getLoreAvatarState } from '../data/loreAvatarData.js';
 import { createAssetPath, createMailtoHref, getSafeLinkProps } from '../security/contentSecurity.js';
 import { CASE_STUDY_TIMING } from '../hooks/useCaseStudySequence.js';
@@ -24,7 +27,6 @@ import { useTextBrushHover } from '../hooks/useTextBrushHover.js';
 import { useAdaptiveTextContrast } from '../hooks/useAdaptiveTextContrast.js';
 import { useChapterTextTransition } from '../hooks/useChapterTextTransition.js';
 import { useContourReading } from '../hooks/useContourReading.js';
-import { HOME_COMPACT_QUERY } from '../utils/homeCompositionLayout.js';
 import { changeTextContent } from '../utils/changeTextContent.js';
 import { ContourCores } from './ContourChapterContent.jsx';
 import { CaseStudyOrbit } from './CaseStudyOrbit.jsx';
@@ -356,65 +358,10 @@ function caseStudyTimingStyle(entryDelay = 0) {
   };
 }
 
-function ThemeAssetCrossfade({ src, alt = '', className = '', width, height }) {
-  const sourceRef = useRef(src);
-  const [currentSource, setCurrentSource] = useState(src);
-  const [leavingSource, setLeavingSource] = useState(null);
-
-  useEffect(() => {
-    const previousSource = sourceRef.current;
-    if (previousSource === src) return undefined;
-
-    let cancelled = false;
-    let cleanupTimer = 0;
-    const candidate = new Image();
-    const reveal = () => {
-      if (cancelled) return;
-      sourceRef.current = src;
-      setLeavingSource(previousSource);
-      setCurrentSource(src);
-      cleanupTimer = window.setTimeout(() => {
-        if (!cancelled) setLeavingSource(null);
-      }, 880);
-    };
-
-    candidate.src = src;
-    if (candidate.complete && candidate.naturalWidth) {
-      candidate.decode?.().catch(() => undefined).finally(reveal);
-    } else {
-      candidate.addEventListener('load', reveal, { once: true });
-      candidate.addEventListener('error', reveal, { once: true });
-    }
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(cleanupTimer);
-      candidate.removeEventListener('load', reveal);
-      candidate.removeEventListener('error', reveal);
-    };
-  }, [src]);
-
-  return (
-    <span className={`theme-asset-crossfade ${className}`.trim()} aria-hidden="true">
-      {leavingSource && (
-        <span className="theme-asset-crossfade-layer is-leaving">
-          <img src={leavingSource} alt="" width={width} height={height} draggable="false" decoding="async" />
-        </span>
-      )}
-      <span key={currentSource} className="theme-asset-crossfade-layer is-current">
-        <img src={currentSource} alt={alt} width={width} height={height} draggable="false" decoding="async" />
-      </span>
-    </span>
-  );
-}
-
 function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onSelect, theme, contentReady }) {
   const listRef = useRef(null);
   const railRef = useRef(null);
   const itemRefs = useRef([]);
-  const celestialAsset = getChapterCelestialAsset(theme);
-  const scrollTabs = useChapterRailScroll({ listRef, activeIndex, itemCount: spatialChapters.length });
-
   useChapterRailChoreography({
     itemCount: spatialChapters.length,
     itemRefs,
@@ -422,6 +369,7 @@ function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onS
     listRef,
     theme,
   });
+  const scrollTabs = useChapterRailScroll({ listRef, activeIndex, itemCount: spatialChapters.length });
   const entryPhase = useChapterRailEntrance({ railRef, itemRefs, ready: contentReady });
 
   return (
@@ -454,9 +402,10 @@ function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onS
             role="tab"
             aria-selected={index === activeIndex}
             aria-label={chapter.navLabel}
+            title={chapter.bearing}
+            aria-description={chapter.bearing}
             className={`tracer-control celestial-control ${index === activeIndex ? 'active' : ''}`}
             style={{
-              '--chapter-asset-rotation': `${index * 47 - 68}deg`,
               '--chapter-item-index': index,
               '--chapter-orbit-duration': `${7.4 + index * 0.58}s`,
               '--chapter-orbit-direction': index % 2 === 0 ? 'normal' : 'reverse',
@@ -464,7 +413,7 @@ function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onS
             onClick={() => onSelect(index)}
             >
             <span className="chapter-celestial-marker" aria-hidden="true">
-              <ThemeAssetCrossfade src={celestialAsset} width="320" height="320" />
+              <SatelliteGlobe className="rail-sun" group="navigation" index={index} appearance={theme} active />
             </span>
             <ScenicText as="strong" style={{ '--scenic-seed': index }}>{chapter.navLabel}</ScenicText>
           </button>
@@ -542,7 +491,7 @@ function ArchiveHeader({ profile, onIntro }) {
 
 const THEME_ICONS = { default: Moon, fall: Leaf, spring: Flower2, winter: Snowflake };
 
-function SpatialHud({ theme, onThemeChange, onThemeChosen, soundState, onSoundToggle }) {
+function SpatialHud({ theme, onThemeChange, soundState, onSoundToggle }) {
   const season = getSeason(theme);
   const light = isLightAppearance(theme);
   const audible = soundState === 'enabled';
@@ -572,7 +521,7 @@ function SpatialHud({ theme, onThemeChange, onThemeChosen, soundState, onSoundTo
             <button key={item.id} type="button"
               className={season === item.id ? 'active' : ''}
               aria-label={item.label} aria-pressed={season === item.id}
-              onClick={() => { onThemeChosen(); onThemeChange(appearanceId(item.id, light)); }}>
+              onClick={() => onThemeChange(appearanceId(item.id, light))}>
               <Icon aria-hidden="true" strokeWidth={1.5} />
               <span className="theme-icon-tooltip" role="tooltip">{item.label}</span>
             </button>
@@ -604,20 +553,32 @@ function SpatialHud({ theme, onThemeChange, onThemeChosen, soundState, onSoundTo
   );
 }
 
-function LoreGuide({ activeIndex, introGuideReady, themePromptCompleted, theme }) {
-  const [collapsed, setCollapsed] = useState(true);
+// The seven bearings in the guide unfold into the chart on the last shore.
+const storyStars = [[11,60], [20,27], [34,27], [44,54], [57,68], [72,42], [86,29]];
+
+function LoreGuide({ activeIndex, introGuideReady, theme, settled }) {
+  const passageRef = useRef(null);
+  const [manualChoice, setManualChoice] = useState(null);
+  const [dismissed, setDismissed] = useState(null);
+  const collapsed = !introGuideReady || (manualChoice ?? (dismissed === activeIndex));
+  const chapterRef = useRef(activeIndex);
+  chapterRef.current = activeIndex;
   const collapsedRef = useRef(collapsed);
   const avatarButtonRef = useRef(null);
   const openButtonRef = useRef(null);
   collapsedRef.current = collapsed;
-  const changeCollapsed = useCallback(async value => {
+  const changeCollapsed = useCallback(async (value, automatic = false) => {
+    const chapter = chapterRef.current;
     const previousFocus = document.activeElement;
     const restoreFocus = [avatarButtonRef.current, openButtonRef.current].includes(previousFocus);
     const scope = '.lore-parchment, .lore-avatar-image, .lore-toggle';
-    await changeTextContent(() => setCollapsed(value),
-      window.matchMedia(HOME_COMPACT_QUERY).matches ? `.archive-scene-stack, ${scope}` : scope, {
-        key: 'lore-visibility', shouldUpdate: () => collapsedRef.current !== value,
-      });
+    await changeTextContent(() => {
+      if (automatic) setDismissed(chapter);
+      else setManualChoice(value);
+    }, scope, {
+      key: 'lore-visibility', crossfade: true,
+      shouldUpdate: () => collapsedRef.current !== value && (!automatic || chapter === chapterRef.current),
+    });
     if (restoreFocus && collapsedRef.current === value
       && (document.activeElement === previousFocus || document.activeElement === document.body)) {
       (value ? openButtonRef : avatarButtonRef).current?.focus({ preventScroll: true });
@@ -629,35 +590,21 @@ function LoreGuide({ activeIndex, introGuideReady, themePromptCompleted, theme }
   const chapterId = spatialChapters[activeIndex]?.id || 'intro';
   const avatarState = getLoreAvatarState(theme, chapterId);
 
+  useEffect(() => { setDismissed(null); }, [activeIndex]);
+
+  const message = spatialChapters[activeIndex].guide;
   useLayoutEffect(() => {
-    if (!introGuideReady) {
-      setCollapsed(true);
-      return undefined;
-    }
-
-    setCollapsed(window.matchMedia(HOME_COMPACT_QUERY).matches);
-  }, [introGuideReady, activeIndex]);
-
+    if (collapsed || manualChoice !== false || !settled) return;
+    return typeLore(passageRef.current);
+  }, [collapsed, manualChoice]);
   useEffect(() => {
-    const compact = window.matchMedia(HOME_COMPACT_QUERY);
-    const changed = () => { if (compact.matches) setCollapsed(true); };
-    compact.addEventListener('change', changed);
-    return () => compact.removeEventListener('change', changed);
-  }, []);
-
-  const message = !introGuideReady
-    ? ''
-    : themePromptCompleted || activeIndex !== 0
-      ? spatialChapters[activeIndex]?.guide || spatialChapters[0].guide
-      : 'Choose a season. An old friend left me four accounts of this night; not one agrees with the others. I have my suspicions about the friend.';
-  useEffect(() => {
-    if (collapsed || !textAnimationReady || !message
+    if (manualChoice !== null || !settled || collapsed || !textAnimationReady || !message
       || pointerReading || focusReading) return undefined;
     // Allow the contour entrance to finish, then pause reading time on interaction.
     const readingMs = Math.max(9000, message.trim().split(/\s+/).length * 400 + 2500);
-    const timer = window.setTimeout(() => changeCollapsed(true), readingMs);
+    const timer = window.setTimeout(() => changeCollapsed(true, true), readingMs);
     return () => window.clearTimeout(timer);
-  }, [collapsed, textAnimationReady, message, pointerReading, focusReading, changeCollapsed]);
+  }, [collapsed, manualChoice, settled, textAnimationReady, message, pointerReading, focusReading, changeCollapsed]);
   const guideState = !introGuideReady ? 'is-awaiting' : textAnimationReady ? 'is-ready' : 'is-opening';
 
   return (
@@ -673,7 +620,21 @@ function LoreGuide({ activeIndex, introGuideReady, themePromptCompleted, theme }
           <img className="lore-avatar-image is-current" data-contour-visual src={avatarState.src} alt="" />
         </div>
       </button>
-      <div id="lore-passage" className="lore-parchment tracer-slab" data-lenis-prevent data-contour-reading data-tracer-prop="lore" aria-hidden={collapsed} {...(collapsed ? { inert: '' } : {})} tabIndex={collapsed ? -1 : 0} aria-label="Lore passage"><p><ScenicText>{message}</ScenicText></p></div>
+      <div id="lore-passage" ref={passageRef} className="lore-parchment" data-lenis-prevent data-contour-reading
+        aria-hidden={collapsed} {...(collapsed ? { inert: '' } : {})} tabIndex={collapsed ? -1 : 0} aria-label="Lore passage">
+        <div className="lore-leaf">
+          <span className="chronicle-glass" data-contour-visual="glass" aria-hidden="true" />
+          <span className="lore-bearing" data-contour-visual>
+            <span className="lore-heading">{spatialChapters[activeIndex].bearing}</span>
+            <svg viewBox="5 20 88 55" aria-hidden="true">
+              <polyline points={storyStars.join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" opacity=".65" />
+              {storyStars.map(([x,y], i) =>
+                <circle key={i} cx={x} cy={y} r={i === activeIndex ? 4.6 : 2.5} fill="currentColor" opacity={i > activeIndex ? .3 : 1} />)}
+            </svg>
+          </span>
+          <p><ScenicText>{message}</ScenicText></p>
+        </div>
+      </div>
       <button
         ref={openButtonRef}
         type="button"
@@ -854,10 +815,9 @@ function IntroGateName({ isActive, name }) {
   );
 }
 
-function IntroChapter({ isActive, theme, onEnter, onGuideReady }) {
+function IntroChapter({ isActive, theme, onEnter }) {
   const compositionRef = useRef(null);
   const compact = useHomeCompositionLayout(compositionRef);
-  useEffect(() => { if (isActive) onGuideReady(); }, [isActive, onGuideReady]);
 
   return (
     <div ref={compositionRef} data-compact={compact} className={`intro-chapter-content home-composition is-copy-complete ${isActive ? 'is-active' : ''}`}>
@@ -1186,7 +1146,7 @@ function TimelineChapter({ chapterIndex, items, selectedIndex, onSelect, showSta
 
   return (
     <div className="chapter-content timeline-chapter-content">
-      <ChapterHeading chapter={spatialChapters[chapterIndex]} signal={chapterIndex === 3 ? 'Production craft and growth' : 'Study, practice, continuation'} />
+      <ChapterHeading chapter={spatialChapters[chapterIndex]} signal={chapterIndex === 4 ? 'Production craft and growth' : 'Study, practice, continuation'} />
       <div className="spatial-timeline">
         <div className="timeline-axis" aria-hidden="true"><span>{bounds[bounds.length - 1]}</span><i /><span>{bounds[0]}</span></div>
         <div className="timeline-waypoints" role="tablist" aria-label={`${spatialChapters[chapterIndex].navLabel} timeline`}>
@@ -1296,23 +1256,34 @@ function PersonalChapter({ activeCollectionIndex, onCollectionChange, theme }) {
   );
 }
 
-function ContactChapter({ profile }) {
+function ContactChapter({ profile, theme }) {
+  const landmarks = [
+    { name: 'star', title: 'GitHub', detail: new URL(profile.github).pathname.slice(1), Icon: ArrowUpRight, href: profile.github, props: getSafeLinkProps(profile.github) },
+    { name: 'beacon', title: 'LinkedIn', detail: profile.name, Icon: ArrowUpRight, href: profile.linkedin, props: getSafeLinkProps(profile.linkedin) },
+    { name: 'courier', title: 'Email', detail: profile.email, Icon: Mail, href: createMailtoHref(profile.email) },
+    { name: 'reader', title: 'Resume', detail: 'Download PDF', Icon: Download, href: profile.resume, props: { download: true } },
+  ];
   return (
-    <div className="chapter-content contact-chapter-content">
-      <ChapterHeading chapter={spatialChapters[6]} signal="Chicago, Amsterdam, or remote" />
-      <div className="contact-transmission">
-        <p>Open to backend, platform, online-services, tools, and game-technology conversations.</p>
-        <a className="contact-email" href={createMailtoHref(profile.email)}>{profile.email}</a>
-        <div className="contact-grid">
-          <a className="tracer-slab" data-tracer-prop="slab" href={profile.github} {...getSafeLinkProps(profile.github)}><span>01</span><strong>GitHub</strong><small>Source and repositories</small></a>
-          <a className="tracer-slab" data-tracer-prop="slab" href={profile.linkedin} {...getSafeLinkProps(profile.linkedin)}><span>02</span><strong>LinkedIn</strong><small>Professional record</small></a>
-          <a className="tracer-slab" data-tracer-prop="slab" href={profile.resume} download><span>03</span><strong>Resume</strong><small>PDF / current</small></a>
-        </div>
+    <div className="contact-outpost">
+      <h2 className="archive-chapter-title scene-chapter-title">{spatialChapters[6].navLabel}</h2>
+      <div className="contact-atlas">
+        {landmarks.map(({ name, title, detail, Icon, href, props }) => (
+          <a key={name} className={`artifact-link shore-${name}`} data-artifact={title}
+            href={href} {...props} aria-label={`${title}: ${detail}`}>
+            <span className="artifact-body" aria-hidden="true" data-contour-visual={name === 'beacon' || name === 'reader' ? '' : undefined} data-contour-overhang="48">
+              {name === 'courier' ? <SkyCourier /> : name === 'star'
+                ? <SatelliteGlobe className="contact-sun" group="github" index={0} appearance={theme} active />
+                : <span className="shore-subject"><span className="shore-light" /></span>}
+            </span>
+            <span className="artifact-caption" data-contour-visual data-contour-overhang="32">
+              <span className="artifact-title">{name === 'courier' ? profile.email : title}<Icon aria-hidden="true" /></span>
+            </span>
+          </a>
+        ))}
       </div>
     </div>
   );
 }
-
 function ArchiveProgress({ activeIndex }) {
   const valueRef = useRef(null);
   const lastValueRef = useRef('000');
@@ -1352,11 +1323,7 @@ export function SpatialExperience({
   onWorldReady,
   onEnvironmentReady,
 }) {
-  const [themePromptCompleted, setThemePromptCompleted] = useState(false);
   const portrait = usePortraitArtwork();
-  const themePromptCompletedRef = useRef(themePromptCompleted);
-  themePromptCompletedRef.current = themePromptCompleted;
-  const [introGuideReady, setIntroGuideReady] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [cinematicReadiness, setCinematicReadiness] = useState(() => ({
     ...getCinematicReadiness(),
@@ -1371,6 +1338,8 @@ export function SpatialExperience({
   useContourReading(viewportRef);
   const chapterCopy = useChapterTextTransition(viewportRef, activeIndex, experienceVisible, theme);
   const displayedContentIndex = chapterCopy.index;
+  const onShore = displayedContentIndex === 3 || displayedContentIndex === 4;
+  const stop = chapterCopy.crossing ? activeIndex : displayedContentIndex;
   const chapterIsSettled = experienceVisible && cinematicReadiness.settled && !chapterNavigationActive;
   const contentIsVisible = experienceVisible;
   const projectsActive = contentIsVisible && displayedContentIndex === 2;
@@ -1388,26 +1357,20 @@ export function SpatialExperience({
   }), []);
 
   const handleIntro = useCallback(() => onChapterSelect(0), [onChapterSelect]);
-  const handleIntroGuideReady = useCallback(() => setIntroGuideReady(true), []);
-  const handleThemeChosen = useCallback(() => {
-    if (!themePromptCompleted) changeTextContent(() => setThemePromptCompleted(true), '.lore-parchment', {
-      shouldUpdate: () => !themePromptCompletedRef.current,
-    });
-  }, [themePromptCompleted]);
-
   const scenes = useMemo(() => [
-    <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} onGuideReady={handleIntroGuideReady} />,
+    <IntroChapter isActive={contentIsVisible && displayedContentIndex === 0} theme={theme} onEnter={() => onChapterSelect(1, { gateEntry: true })} />,
     <ContourCores isActive={contentIsVisible && displayedContentIndex === 1} theme={theme}
       onSoundFocus={coresSoundReady ? playCore : undefined} onContinue={() => onChapterSelect(2)} />,
     <CaseStudyOrbit isActive={projectsActive} theme={theme} />,
-    <ChronicleChapter kind="experience" active={contentIsVisible && displayedContentIndex === 3} appearance={theme} />,
-    <ChronicleChapter kind="education" active={contentIsVisible && displayedContentIndex === 4} appearance={theme} />,
+    <ChronicleChapter kind="education" active={contentIsVisible && displayedContentIndex === 3} appearance={theme} />,
+    <ChronicleChapter kind="experience" active={contentIsVisible && displayedContentIndex === 4} appearance={theme} />,
     <HobbiesChapter active={contentIsVisible && displayedContentIndex === 5} title={spatialChapters[5].navLabel} theme={theme} />,
-    <h2 className="archive-chapter-title scene-chapter-title">{spatialChapters[6].navLabel}</h2>,
-  ], [contentIsVisible, displayedContentIndex, onChapterSelect, handleIntroGuideReady, profile, projectsActive, coresSoundReady, playCore, theme]);
+    displayedContentIndex === 6 && <ContactChapter profile={profile} theme={theme} />,
+  ], [contentIsVisible, displayedContentIndex, onChapterSelect, profile, projectsActive, coresSoundReady, playCore, theme]);
   const environmentStyle = useMemo(() => {
     const visualAssets = getCinematicAssets(theme, { portrait });
     return {
+      '--traveler-aura': travelerAura(theme),
       '--surface-image': `url("${createAssetPath(import.meta.env.BASE_URL, visualAssets.surface)}")`,
       '--text-distress-mask': `url("${createAssetPath(import.meta.env.BASE_URL, 'cinematic/ui/text-distress-mask.png')}")`,
     };
@@ -1448,6 +1411,19 @@ export function SpatialExperience({
         theme={theme}
       />
       <main className="archive-scene-stack" aria-live="polite">
+        {displayedContentIndex > 0 && displayedContentIndex < 6 && (
+          <div key={onShore ? 'shore' : displayedContentIndex} className="journey-plane" aria-hidden="true"
+            data-stop={spatialChapters[stop].id} data-crossing={chapterCopy.crossing || undefined}>
+            <span className="journey-traveler">
+              <span className="journey-dissolve">
+                <span className="journey-figure">
+                  {onShore && <span className="walking-boots" />}
+                </span>
+                {displayedContentIndex === 2 && <span className="lantern-light" />}
+              </span>
+            </span>
+          </div>
+        )}
         {scenes.map((scene, index) => (
           <section
             key={spatialChapters[index].id}
@@ -1461,11 +1437,10 @@ export function SpatialExperience({
           </section>
         ))}
       </main>
-      <MemoLoreGuide activeIndex={displayedContentIndex >= 0 ? displayedContentIndex : 0} introGuideReady={introGuideReady} themePromptCompleted={themePromptCompleted} theme={theme} />
+      <MemoLoreGuide activeIndex={displayedContentIndex >= 0 ? displayedContentIndex : 0} settled={chapterIsSettled && chapterCopy.phase === 'idle'} introGuideReady={experienceVisible} theme={theme} />
       <MemoSpatialHud
         theme={theme}
         onThemeChange={setTheme}
-        onThemeChosen={handleThemeChosen}
         soundState={sound.state}
         onSoundToggle={sound.toggle}
       />

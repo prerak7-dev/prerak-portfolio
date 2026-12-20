@@ -1,22 +1,9 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile, mkdir } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { mkdir } from 'node:fs/promises';
 
 const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || 'C:/Users/prera/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json');
-const sharp = require('sharp');
 const { chromium } = require('playwright');
-const manifest = JSON.parse(await readFile(new URL('./cinematic-source/satellite-ink-v2.json', import.meta.url)));
-for (const entry of manifest.entries) {
-  const path = fileURLToPath(new URL(`../public/${entry.output}`, import.meta.url));
-  const meta = await sharp(path).metadata();
-  assert(meta.hasAlpha && meta.width === 128 && meta.height === 128);
-  const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  let empty = 0;
-  for (let index = 3; index < data.length; index += 4) if (data[index] < 16) empty++;
-  assert(empty / (info.width * info.height) > .6, 'Solid background in new satellite');
-  assert(data[(64 * 128 + 64) * 4 + 3] < 16, 'Solid satellite center');
-}
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = [];
 const output = 'tmp/ink-satellites';
@@ -52,11 +39,16 @@ const inspect = async page => {
       avatarVisible: visible(guide.querySelector('.lore-avatar-image')),
       copyVisible: visible(guide.querySelector('.lore-parchment')),
       tracerCount: document.querySelectorAll('.lore-avatar-contour-field').length,
-      markerStyles: [...document.querySelectorAll('.chapter-celestial-marker, .chapter-celestial-marker *')].map(node => {
+      markerStyles: [...document.querySelectorAll('.chapter-celestial-marker')].map(node => {
         const style = getComputedStyle(node); return { filter: style.filter, shadow: style.boxShadow, background: style.backgroundImage };
       }),
       decorations: [...document.querySelectorAll('.chapter-celestial-marker')].flatMap(node => ['::before', '::after'].map(pseudo => getComputedStyle(node, pseudo).content)),
-      sources: [...document.querySelectorAll('.chapter-celestial-marker img')].map(image => ({ url: image.currentSrc, loaded: image.complete && image.naturalWidth > 0 })),
+      sources: [...document.querySelectorAll('.rail-sun [data-current="true"] canvas')].map(canvas => ({
+        name: canvas.closest('button').getAttribute('aria-label'),
+        solar: canvas.nextElementSibling.src.includes('/cores-globe-v1/'),
+        painted: canvas.hasAttribute('data-globe-painted')
+          && canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] === 255,
+      })),
     };
   });
   assert.equal(result.avatarVisible, result.expanded, 'Avatar visibility differs from lore text');
@@ -64,7 +56,9 @@ const inspect = async page => {
   assert.equal(result.tracerCount, 0);
   result.markerStyles.forEach(style => assert.deepEqual(style, { filter: 'none', shadow: 'none', background: 'none' }));
   assert(result.decorations.every(value => value === 'none'));
-  assert(result.sources.length > 0 && result.sources.every(source => source.loaded && source.url.includes('satellite-ink-v2.webp')));
+  assert.deepEqual(result.sources.map(source => source.name),
+    ['Home', 'Cores', 'Portfolio Projects', 'Education', 'Experience', 'Hobbies', 'Contact']);
+  assert(result.sources.every(source => source.solar && source.painted));
 };
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -107,5 +101,5 @@ try {
     await mobile.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS: eight transparent assets; no marker effects; shared avatar/text contour; no avatar tracer; mobile hide/show');
+  console.log('PASS: star markers, chapter order, reduced motion and lore visibility');
 } finally { await browser.close(); }

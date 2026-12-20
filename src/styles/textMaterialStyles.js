@@ -108,7 +108,7 @@ export const textMaterialStyles = `
     transform: translate3d(var(--satellite-flight-x, 0px), var(--satellite-flight-y, 0px), 0);
   }
   [data-chapter-flight-label][data-satellite-caption-hidden] { visibility: hidden; }
-  .archive-app .archive-viewport:not([data-chapter-copy-ready]) :is(.archive-scene-stack, .lore-parchment) {
+  .archive-app .archive-viewport:not([data-chapter-copy-ready]) :is(.archive-scene, .journey-plane:not([data-crossing]), .lore-parchment, .lore-medallion) {
     opacity: 0 !important;
   }
   .archive-app .archive-viewport[data-chapter-copy-initial="true"]:not([data-chapter-copy-ready])

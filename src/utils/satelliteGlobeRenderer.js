@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { MERIDIAN_GLOBE_GLSL } from '../data/meridianGlobe.js';
-import { satelliteGlobeAtlas, satelliteGlobeTurn } from '../data/satelliteGlobeArt.js';
+import { coresGlobeAtlas, solarShadow, SOLAR_SURFACE_GLSL } from '../data/coresGlobeArt.js';
+import { isSolarGlobe, satelliteGlobeAtlas, satelliteGlobeTurn } from '../data/satelliteGlobeArt.js';
 import { SATELLITE_LIGHT_GLSL, satelliteGold, satelliteSun } from '../data/satelliteLight.js';
-import { APPEARANCE_IDS, isLightAppearance } from '../data/themeAppearance.js';
+import { isLightAppearance } from '../data/themeAppearance.js';
 import { createTracerAnimation } from './tracerAnimation.js';
 
 export const SATELLITE_TILE_SIZE = 192;
@@ -19,15 +20,40 @@ const FRAGMENT = `
   uniform sampler2D uPaint;
   uniform float uTurn, uDay;
   uniform vec4 uSun;
-  uniform vec3 uGold;
+  uniform vec3 uGold, uShadow;
+  uniform float uSolar;
   varying vec2 vPoint;
   ${MERIDIAN_GLOBE_GLSL}
   ${SATELLITE_LIGHT_GLSL}
+  ${SOLAR_SURFACE_GLSL}
+
+  vec4 solarDisk(vec3 n, float r, float alpha) {
+    vec3 surface = paintedSolarSurface(uPaint, vPoint, uTurn, 0.);
+    // Concentrate seasonal pigment in the cooler pits and the far limb.
+    float heat = smoothstep(.37, .98, dot(surface, vec3(.24, .62, .14)));
+    float relief = smoothstep(-.46, .95, dot(n, vec3(-.49, .52, .70)));
+    float shade = .52 * (1. - relief) + .36 * (1. - n.z);
+    float small = step(1.5, uSolar);
+    float density = clamp(shade + (.44 + .14 * small) * (1. - heat) + .1 * uDay, 0., 1.);
+    vec3 face = mix(surface * 1.035, uShadow, density * .84);
+    float edge = gildedFalloff((r - .963) / (.044 + .024 * small));
+    vec3 gilding = mix(uGold, uShadow, uDay * .52);
+    face = mix(face, gilding, edge * (.27 + .46 * relief));
+
+    // A quiet fixed corona, independent of the turning pigment.
+    float haze = gildedFalloff(max(0., r - .99) / .16) * (1. - smoothstep(1.2, 1.35, r));
+    float glow = haze * (.17 + .41 * relief) * (1. - .25 * uDay);
+    return mix(vec4(gilding * glow, glow), vec4(face, 1.), alpha);
+  }
   void main() {
     float r = length(vPoint);
     float edge = .72 * fwidth(r);
     float alpha = 1. - smoothstep(1. - edge, 1. + edge, r);
     vec3 sphere = meridianGlobeNormal(vPoint, r);
+    if (uSolar > .5) {
+      gl_FragColor = solarDisk(sphere, r, alpha);
+      return;
+    }
     vec3 paint = texture2D(uPaint, meridianGlobeUv(sphere, uTurn)).rgb;
     float key = dot(sphere, vec3(uSun.x * .74, -uSun.y * .74, .67));
     float facing = smoothstep(-.44, .92, key);
@@ -46,6 +72,7 @@ function createRenderer() {
   renderer.setScissorTest(true);
   const material = new THREE.ShaderMaterial({
     uniforms: { uPaint: { value: null }, uTurn: { value: 0 }, uDay: { value: 0 },
+      uSolar: { value: 0 }, uShadow: { value: new THREE.Vector3() },
       uSun: { value: new THREE.Vector4() }, uGold: { value: new THREE.Vector3() } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false,
   });
@@ -72,7 +99,7 @@ function createRenderer() {
     for (const body of bodies) {
       const { element, group, index, skins } = body;
       // Sample the moving dock sparingly, then ease the bearing between reads.
-      if (timestamp >= body.nextRead || reducedMotion) {
+      if (!body.solar && (timestamp >= body.nextRead || reducedMotion)) {
         const rect = element.getBoundingClientRect();
         const [x, y] = satelliteSun(group, rect.left + rect.width / 2, rect.top + rect.height / 2, innerWidth, innerHeight);
         body.target = Math.atan2(y, x);
@@ -85,7 +112,7 @@ function createRenderer() {
       const transitioning = element.hasAttribute('data-live-contour-active');
       for (const skin of skins) {
         if (!(transitioning ? skin.layer.dataset.liveContourRole : skin.layer.dataset.current === 'true')) continue;
-        const texture = textures.get(skin.appearance);
+        const texture = getTexture(skin.path);
         if (!texture) continue;
         if (reducedMotion && skin.canvas.hasAttribute('data-globe-painted') && skin.lastTurn === 0) continue;
         const turnTime = reducedMotion ? 0 : elapsed;
@@ -100,8 +127,10 @@ function createRenderer() {
       batch.forEach(({ texture, turn, appearance, turnTime, body }, i) => {
         const x = (i % COLUMNS) * SATELLITE_TILE_SIZE;
         const y = Math.floor(i / COLUMNS) * SATELLITE_TILE_SIZE;
-        renderer.setViewport(x, y, SATELLITE_TILE_SIZE, SATELLITE_TILE_SIZE);
-        renderer.setScissor(x, y, SATELLITE_TILE_SIZE, SATELLITE_TILE_SIZE);
+        renderer.setViewport(x, y, body.size, body.size);
+        renderer.setScissor(x, y, body.size, body.size);
+        material.uniforms.uSolar.value = body.solar;
+        if (body.solar) material.uniforms.uShadow.value.fromArray(solarShadow(appearance));
         material.uniforms.uPaint.value = texture;
         material.uniforms.uTurn.value = turn;
         material.uniforms.uDay.value = Number(isLightAppearance(appearance));
@@ -113,9 +142,9 @@ function createRenderer() {
         const context = skin.context ??= canvas.getContext('2d', { alpha: true });
         if (!context) return;
         const x = (i % COLUMNS) * SATELLITE_TILE_SIZE;
-        const y = atlas.height - (Math.floor(i / COLUMNS) + 1) * SATELLITE_TILE_SIZE;
+        const y = atlas.height - Math.floor(i / COLUMNS) * SATELLITE_TILE_SIZE - canvas.height;
         context.globalCompositeOperation = 'copy';
-        context.drawImage(atlas, x, y, SATELLITE_TILE_SIZE, SATELLITE_TILE_SIZE, 0, 0, canvas.width, canvas.height);
+        context.drawImage(atlas, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
         skin.lastTurn = turnTime;
         if (!canvas.hasAttribute('data-globe-painted')) canvas.setAttribute('data-globe-painted', '');
       });
@@ -123,12 +152,17 @@ function createRenderer() {
   };
 
   const loader = new THREE.TextureLoader();
-  for (const appearance of APPEARANCE_IDS) {
-    loader.load(`${import.meta.env.BASE_URL}${satelliteGlobeAtlas(appearance)}`, texture => {
+  // Keep GPU textures only for appearances actually encountered, sharing
+  // a solar map between the seven rail buttons and Contact.
+  function getTexture(path) {
+    if (textures.has(path)) return textures.get(path);
+    textures.set(path, null);
+    loader.load(`${import.meta.env.BASE_URL}${path}`, texture => {
       texture.wrapS = THREE.RepeatWrapping;
-      textures.set(appearance, texture);
+      textures.set(path, texture);
       animation?.invalidate();
     }, undefined, () => { /* Keep the matching painted fallback. */ });
+    return null;
   }
   atlas.addEventListener('webglcontextlost', () => {
     for (const body of bodies) for (const { canvas } of body.skins) canvas.removeAttribute('data-globe-painted');
@@ -137,10 +171,14 @@ function createRenderer() {
 
   return {
     add(element, group, index) {
+      const solar = isSolarGlobe(group);
+      const atlasPath = solar ? coresGlobeAtlas : satelliteGlobeAtlas;
       const skins = [...element.children].map(layer => ({
+        path: atlasPath(layer.dataset.liveContourAppearance),
         layer, appearance: layer.dataset.liveContourAppearance, canvas: layer.querySelector('canvas'),
       }));
-      const body = { element, group, index, skins, nextRead: 0, lastTime: elapsed };
+      const body = { element, group, index, skins, nextRead: 0, lastTime: elapsed,
+        size: skins[0].canvas.width, solar: solar ? (group === 'navigation' ? 2 : 1) : 0, target: 0 };
       bodies.add(body);
       observe.observe(element, {
         attributes: true, subtree: true,

@@ -2,9 +2,18 @@ import { NAV_COMPACT_QUERY, NAV_LANDSCAPE_QUERY } from '../utils/homeComposition
 
 export const chapterTitleStyles = `
   .archive-viewport { --chapter-title-font: 'American Text', Georgia, serif; }
-  .archive-app .archive-viewport .archive-chapter-title {
+  /* Apply the face directly: the archive's engraved font also targets nested spans. */
+  .archive-app .archive-viewport :is(
+    .archive-chapter-title, .lore-heading,
+    .archive-scene :is(h1, h2, h3, h4),
+    .case-project-name, .case-index-controls button span,
+    .chronicle-marker strong, .chronicle-degree-marker strong,
+    .hobby-sections button, .artifact-title
+  ) {
     font-family: var(--chapter-title-font) !important;
+    font-weight: 400;
     font-synthesis: none;
+    text-transform: none;
   }
   .archive-app .archive-viewport .archive-scene:has(> .scene-chapter-title) {
     inset: 0;

@@ -1,5 +1,6 @@
 import { MAX_PAINTED_SUBJECTS } from '../data/paintedSubjects.js';
 import { MERIDIAN_GLOBE_GLSL } from '../data/meridianGlobe.js';
+import { SOLAR_SURFACE_GLSL } from '../data/coresGlobeArt.js';
 import { MAX_DISCOVERIES } from './scenicDiscoveries.js';
 
 export const PAINTED_BACKDROP_CLIP_GLSL = `
@@ -38,13 +39,25 @@ export const PAINTED_SUBJECT_GLSL = `
     return smoothstep(0., .012, min(min(point.x, 1. - point.x), min(point.y, 1. - point.y)));
   }
 
-  vec3 paintedSolarSurface(sampler2D atlas, vec2 local, float phase, float body) {
-    vec3 sphere = meridianGlobeNormal(local, length(local));
-    vec3 pigment = texture2D(atlas, meridianGlobeUv(sphere, phase + body * 2.11)).rgb;
-    // The hot face turns under a camera-fixed highlight; the shoreline and
-    // the painted corona remain in the original scene, not on the sphere.
-    float relief = smoothstep(-.43, .92, dot(sphere, vec3(-.32, .41, .85)));
-    return pigment * (.86 + .15 * relief);
+  ${SOLAR_SURFACE_GLSL}
+
+  // Small pools in the painted landscapes use local, subject-relative ripples.
+  vec3 waterPulse(vec2 point, vec2 extent, int subject, float incoming) {
+    vec3 pulse = vec3(0.);
+    for (int j = 0; j < ${MAX_DISCOVERIES}; j++) {
+      if (j >= uDiscoveryCount) break;
+      vec4 discovery = uDiscoveries[j], origin = uDiscoveryOrigins[j];
+      if (abs(origin.z - mix(uOutgoingDiscoveryContext, uIncomingDiscoveryContext, incoming)) > .1) continue;
+      if (abs(discovery.y - float(subject)) > .1) continue;
+      vec2 offset = (point - origin.xy) / (extent * vec2(.5, .65));
+      float radius = length(offset);
+      float rough = sin(offset.x * 17. + offset.y * 8.) * .035 + sin(offset.x * 31. - offset.y * 19.) * .016;
+      float front = (radius + rough - discovery.z * .42) * 2.3;
+      float ripple = sin((radius + rough) * 24. - discovery.z * 9.) * exp(-front * front) * discovery.w;
+      pulse.xy += normalize(offset + vec2(.0001)) * extent * vec2(.006, .022) * ripple;
+      pulse.z += ripple * .055;
+    }
+    return pulse;
   }
 
   vec4 animatePainting(sampler2D painting, sampler2D solarAtlas, vec2 point, float incoming, bool registeredSky, float settledOrbit, vec3 subjectCoverage, out float coverage) {
@@ -76,24 +89,7 @@ export const PAINTED_SUBJECT_GLSL = `
       } else if (motion.x > 3.5 && motion.x < 4.5) weight *= 1. - smoothstep(.5, .98, local.y);
       weight *= insidePainting(point) * uActorStrength;
       if (weight < .00001) continue;
-      float waterInk = 0.;
-      vec2 waterShift = vec2(0.);
-      for (int j = 0; j < ${MAX_DISCOVERIES}; j++) {
-        if (j >= uDiscoveryCount) break;
-        vec4 discovery = uDiscoveries[j], origin = uDiscoveryOrigins[j];
-        if (abs(origin.z - mix(uOutgoingDiscoveryContext, uIncomingDiscoveryContext, incoming)) > .1) continue;
-        if (abs(discovery.y - float(i)) > .1) continue;
-        if (motion.x > 2.5 && motion.x < 3.5) {
-          vec2 offset = (point - origin.xy) / (region.zw * vec2(.5, .65));
-          float radius = length(offset);
-          float rough = sin(offset.x * 17. + offset.y * 8.) * .035 + sin(offset.x * 31. - offset.y * 19.) * .016;
-          float front = discovery.z * .42;
-          float band = exp(-pow((radius + rough - front) * 2.3, 2.));
-          float ripple = sin((radius + rough) * 24. - discovery.z * 9.) * band * discovery.w;
-          waterShift += normalize(offset + vec2(.0001)) * region.zw * vec2(.006, .022) * ripple;
-          waterInk += ripple * .055;
-        }
-      }
+      vec3 pulse = vec3(0.);
       float phase = uActorTime * motion.y;
       vec4 paint;
       if (motion.x < .5) {
@@ -140,15 +136,17 @@ export const PAINTED_SUBJECT_GLSL = `
           shift = motion.z * region.zw * vec2(sin(phase + local.y * 2.2 + local.x * 2.6)
             + .33 * sin(phase * 2. - local.y * 3.7 + local.x), .3 * cos(phase + local.y * 2.7));
         } else if (motion.x < 3.5) {
+          if (mix(uOutgoingSunlight.w, uIncomingSunlight.w, incoming) == 5.) continue;
+          pulse = waterPulse(point, region.zw, i, incoming);
           shift = motion.z * region.zw * vec2(sin(phase + local.y * 7. + local.x * 1.3),
             .35 * sin(phase * 1.6 + local.x * 5.));
         } else {
           shift = motion.z * region.zw * (1. - local.y) * .5
             * vec2(sin(phase + local.y * 3.), .2 * cos(phase + local.x * 2.));
         }
-        paint = readPainting(painting, point + (shift + waterShift) * weight);
+        paint = readPainting(painting, point + (shift + pulse.xy) * weight);
       }
-      paint.rgb = clamp(paint.rgb + paint.rgb * waterInk, 0., 1.);
+      paint.rgb = clamp(paint.rgb + paint.rgb * pulse.z, 0., 1.);
       result = mix(result, paint, weight);
       coverage = max(coverage, weight);
     }

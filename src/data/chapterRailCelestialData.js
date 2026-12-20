@@ -1,17 +1,4 @@
-import { APPEARANCE_IDS, paintedAsset } from './themeAppearance.js';
-import { createAssetPath } from '../security/contentSecurity.js';
 import { MERIDIAN_ECLIPSE } from './meridianHome.js';
-
-const chapterCelestialByTheme = Object.freeze(Object.fromEntries(
-  APPEARANCE_IDS.map(theme => [theme, createAssetPath(import.meta.env.BASE_URL, paintedAsset(theme, 'satellite-ink-v2'))]),
-));
-
-export const chapterCelestialSources = Object.freeze(Object.values(chapterCelestialByTheme));
-
-export function getChapterCelestialAsset(theme) {
-  return chapterCelestialByTheme[theme] || chapterCelestialByTheme.default;
-}
-
 function freezePoint(point) {
   return Object.freeze(point);
 }
@@ -89,7 +76,7 @@ export const CHAPTER_RAIL_STAGES = Object.freeze([
     markerDistance: 24,
   }),
   createStage({
-    id: 'professional',
+    id: 'education',
     selector: '.chronology-plate img',
     points: CHRONOLOGY_RAIL_POINTS,
     labelDirection: { x: 0.6, y: -0.8 },
@@ -97,7 +84,7 @@ export const CHAPTER_RAIL_STAGES = Object.freeze([
     markerDistance: 22,
   }),
   createStage({
-    id: 'education',
+    id: 'professional',
     selector: '.chronology-plate img',
     points: CHRONOLOGY_RAIL_POINTS,
     labelDirection: { x: 0.6, y: -0.8 },

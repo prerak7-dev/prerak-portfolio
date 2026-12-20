@@ -12,7 +12,7 @@ export function discoveryContext(sceneIndex, theme, portrait) {
 
 export function getScenicDiscoveries(sceneIndex, portrait = false) {
   return getPaintedSubjects(sceneIndex, portrait).flatMap(({ kind, region, horizon }, index) => kind === 'water' ? [{
-    id: index, kind: 2, index, region, horizon, label: 'Stir the water',
+    id: index, kind: 2, index, region, horizon, lake: sceneIndex === 5, label: 'Stir the water',
     anchor: [clamp(region[0], .08, .88), clamp(region[1], .14, .92)],
   }] : []);
 }
@@ -37,27 +37,29 @@ export function createDiscoveryField() {
   let pulses = [];
   const cooldowns = new Map();
   const prune = now => {
-    pulses = pulses.filter(pulse => now - pulse.started < DISCOVERY_DURATION
+    pulses = pulses.filter(pulse => now - pulse.started < (pulse.lake ? 3700 : DISCOVERY_DURATION)
       && (pulse.released === null || now - pulse.released < 500));
   };
   return {
     trigger(target, point, context, now) {
       const key = `${context}:${target.id}`;
-      if (now - (cooldowns.get(key) ?? -Infinity) < 1800) return false;
+      if (now - (cooldowns.get(key) ?? -Infinity) < (target.lake ? 330 : 1800)) return false;
       prune(now);
       // Do not evict a visible ripple when the water is tapped repeatedly.
       if (pulses.length >= MAX_DISCOVERIES) return false;
       cooldowns.set(key, now);
       if (cooldowns.size > 32) cooldowns.delete(cooldowns.keys().next().value);
-      pulses.push({ index: target.index, x: point.x, y: point.y, context, started: now, released: null });
+      pulses.push({ index: target.index, lake: target.lake, x: point.x, y: point.y, context, started: now, released: null });
       return true;
     },
     sample(now) {
       prune(now);
       return pulses.map(pulse => {
         const age = Math.max(0, now - pulse.started);
-        const strength = smooth(age / 900) * (1 - smooth((age - 2600) / (DISCOVERY_DURATION - 2600)))
-          * (pulse.released === null ? 1 : 1 - smooth((now - pulse.released) / 500));
+        const envelope = pulse.lake
+          ? smooth(age / 145) * (1 - smooth((age - 450) / 3250))
+          : smooth(age / 900) * (1 - smooth((age - 2600) / (DISCOVERY_DURATION - 2600)));
+        const strength = envelope * (pulse.released === null ? 1 : 1 - smooth((now - pulse.released) / 500));
         return { ...pulse, age: age / 1000, strength };
       });
     },

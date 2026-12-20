@@ -22,7 +22,7 @@ const entry = (key, scene) => {
       eclipse: meridianEclipseAsset(appearance, key.endsWith('/portrait')),
       gateContour: MERIDIAN_GATE_CONTOURS[key.endsWith('/portrait') ? 'portrait' : 'wide'].asset,
     } : {}),
-    ...(scene === 'surface' ? { water: `${paper}-water-delta.webp` } : {}),
+    ...(scene === 'surface' ? { water: `${paper}-water-delta.webp`, lake: 'cinematic/wallpaper-v3/contact-lake.webp' } : {}),
     ...(scene === 'cores' ? { solarAtlas: coresGlobeAtlas(appearance) } : {}),
     ...(scene === 'chronology' ? { solarAtlas: satelliteGlobeAtlas(appearance) } : {}),
     ...(scene === 'systems' ? {

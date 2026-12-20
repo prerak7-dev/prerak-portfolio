@@ -391,7 +391,7 @@ export function useTextMaterials(ref) {
       loading = true;
       const request = ++localRequest;
       const theme = [...root.classList].find(name => name.startsWith('theme-'))?.slice(6) || 'default';
-      const chapter = ['intro', 'cores', 'projects', 'professional', 'education', 'personal', 'contact'].indexOf(root.dataset.chapter);
+      const chapter = ['intro', 'cores', 'projects', 'education', 'professional', 'personal', 'contact'].indexOf(root.dataset.chapter);
       const sceneIndex = [0, 1, 2, 3, 3, 4, 5][Math.max(0, chapter)];
       const complete = () => {
         restore(); localScope = null; localPhase = null; localChange = null; loading = false;
