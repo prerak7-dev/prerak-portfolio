@@ -4,7 +4,7 @@ import { loadCinematicGeometryField } from './cinematicGeometryField.js';
 import { createTextContourRenderer } from './textContourRenderer.js';
 import { claimTextMask, releaseTextMask } from './textMaskOwnership.js';
 
-const SCENES = [0, 1, 2, 3, 3, 4, 5];
+import { CHAPTER_SCENE_INDICES as SCENES } from '../data/chapters.js';
 
 export function createChapterRailEdgeMasks(nodes) {
   const owner = Symbol('rail-edges');

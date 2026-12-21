@@ -4,7 +4,7 @@ import { getSceneAspectRatio, getSceneCoverProjection } from '../data/cinematicV
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
 import { getCoresCompositionLayout } from '../utils/coresCompositionLayout.js';
 import { createTracerAnimation } from '../utils/tracerAnimation.js';
-import { setCachedStyleProperty } from '../utils/motionPerformance.js';
+import { setCachedInlineStyle, setCachedStyleProperty } from '../utils/motionPerformance.js';
 import { NAV_COMPACT_QUERY } from '../utils/homeCompositionLayout.js';
 import { coreSatellitePose } from '../utils/coreSatelliteMotion.js';
 
@@ -18,6 +18,7 @@ export function useCoresCompositionLayout(ref, isActive) {
     const engravings = [...node.querySelectorAll('.core-sun-engraving')];
     const atlas = node.querySelector('.core-atlas');
     const satellites = [...atlas.querySelectorAll('.core-satellite')];
+    const assemblies = satellites.map(moon => moon.querySelector('.core-moon-assembly'));
     const heading = node.querySelector('.cores-chapter-heading');
     const headingLine = heading.querySelector('.cores-heading-line');
     const title = headingLine.querySelector('h2');
@@ -44,12 +45,17 @@ export function useCoresCompositionLayout(ref, isActive) {
       const subtitle = subtitles.find(element => element.offsetHeight);
       const range = document.createRange();
       if (subtitle) range.selectNodeContents(subtitle);
-      const subtitleTop = subtitle?.getBoundingClientRect().top ?? 0;
+      // Only the line boxes take up composition space. The extra padding
+      // protects the script flourishes while a contour mask is active.
+      const style = subtitle && getComputedStyle(subtitle);
+      const before = parseFloat(style?.paddingTop) || 0;
+      const after = parseFloat(style?.paddingBottom) || 0;
+      const subtitleTop = (subtitle?.getBoundingClientRect().top ?? 0) + before;
       const headingLeft = heading.getBoundingClientRect().left;
       introMetrics = {
         titleBottom: title.offsetTop + title.offsetHeight,
         rowHeight: headingLine.offsetHeight,
-        subtitleHeight: subtitle?.offsetHeight ?? 0,
+        subtitleHeight: (subtitle?.offsetHeight ?? 0) - before - after,
         lines: Array.from(range.getClientRects(), rect => ({
           left: rect.left - headingLeft, right: rect.right - headingLeft, bottom: rect.bottom - subtitleTop,
         })),
@@ -87,10 +93,11 @@ export function useCoresCompositionLayout(ref, isActive) {
       motionClock.current += frame?.delta ?? 0;
       const motion = { short: layout.short, portrait,
         reducedMotion: frame?.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches };
-      satellites.forEach((moon, index) => {
+      assemblies.forEach((moon, index) => {
         const { x, y } = coreSatellitePose(index, motionClock.current, motion);
-        setCachedStyleProperty(moon, '--moon-bob-x', `${x.toFixed(2)}px`);
-        setCachedStyleProperty(moon, '--moon-bob-y', `${y.toFixed(2)}px`);
+        // Don't invalidate the entire SVG caption and all eight canvas skins
+        // by changing inherited variables on the motion anchor every frame.
+        setCachedInlineStyle(moon, 'translate', `calc(-50% + ${x.toFixed(2)}px) calc(-50% + ${y.toFixed(2)}px)`);
       });
       if (!atlas.hasAttribute('data-atlas-ready')) atlas.setAttribute('data-atlas-ready', '');
     };

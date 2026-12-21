@@ -2,7 +2,7 @@
 
 Interactive single-page Vite/React portfolio for backend, full-stack, online-services, and game-technology applications.
 
-The Home chapter uses original and openly licensed audio. See the [soundscape credits](public/audio/home-v1/CREDITS.md) for sources and licenses.
+The chapters share original and openly licensed audio. See the [soundscape credits](public/audio/home-v1/CREDITS.md) for sources and licenses.
 
 ## Recommended environment
 
@@ -30,6 +30,24 @@ Open the Vite URL printed in the terminal, usually:
 ```text
 http://127.0.0.1:5173/prerak-portfolio/
 ```
+
+## Editing the chapters
+
+Start in `src/data/`. These are the sources used by the current scenes:
+
+| Content | File |
+| --- | --- |
+| Navigation labels, chapter order, lore and painting assignments | [chapters.js](src/data/chapters.js) |
+| Profile, contact links and project copy | [portfolioData.js](src/data/portfolioData.js) |
+| Project architecture sections and theme names | [spatialPortfolioData.js](src/data/spatialPortfolioData.js) |
+| Three suns and five secondary readings | [coreReadings.js](src/data/coreReadings.js) |
+| Education, professional and leadership cards | [chronicleRecords.js](src/data/chronicleRecords.js) |
+| Hobbies, captions and image descriptions | [hobbies.js](src/data/hobbies.js) |
+| Home regions, choir voices, landmark melodies | [homeSoundscape.js](src/data/homeSoundscape.js), [coreSoundscape.js](src/data/coreSoundscape.js), [chapterSoundscape.js](src/data/chapterSoundscape.js) |
+
+Keep chapter IDs stable when renaming a label. Education and Experience intentionally share the same painting. Reordering chapters also requires checking the scene components in `SpatialExperience.jsx`. Keep each record's `harmony` with the record when moving it.
+
+Run `node --test src/data/chapters.test.js` to check scene assignments and sound cues. Preview both phone and desktop layouts before publishing, especially after changing caption lengths.
 
 ## Production build
 

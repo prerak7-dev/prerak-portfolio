@@ -9,7 +9,8 @@ export function getCelestialTracerGeometry(geometry, sceneIndex, portrait = fals
   if (!entries) { entries = new Map(); cache.set(geometry, entries); }
   const key = `primary-celestial:${sceneIndex}:${portrait}`;
   if (!entries.has(key)) entries.set(key, Object.freeze({
-    ...geometry,
+    filename: geometry.filename, image: geometry.image, data: geometry.data,
+    width: geometry.width, height: geometry.height,
     streamlines: getFocusedCinematicStreamlines(geometry, getCelestialTracerFocus(sceneIndex, portrait), key),
   }));
   return entries.get(key);

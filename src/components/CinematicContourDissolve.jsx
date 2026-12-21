@@ -39,7 +39,7 @@ import { satelliteGold } from '../data/satelliteLight.js';
 import { travelerAura } from '../data/travelerLight.js';
 import { caseStudyLens } from '../state/caseStudyLens.js';
 import { WALLPAPER_LAYERS_GLSL } from '../utils/wallpaperLayerShader.js';
-import { preloadImageUrl } from '../utils/preloadAssets.js';
+import { loadWallpaperSource, uploadPainting } from '../utils/preloadAssets.js';
 import { createTracerAnimation } from '../utils/tracerAnimation.js';
 import { createPaintedMotionClock, paintedMotionSample } from '../utils/paintedMotionClock.js';
 import { GATE_LEAVES, gateLeafPerspective, gateLeafPose, gatePassageProgress } from '../utils/hingedGateMotion.js';
@@ -242,9 +242,26 @@ const FRAGMENT_SHADER = `
       clamp(incomingLocal.x, 0.0, 1.0),
       1.0 - clamp(incomingLocal.y, 0.0, 1.0)
     );
-    float outgoingActorCoverage, incomingActorCoverage;
+    // Resolve the mist before sampling either plate. The gate aperture
+    // still needs both paintings even when the global handoff is zero.
+    vec2 passage = vec2(0.);
+    if (uActorIdle < .5) {
+      vec4 geometry = texture2D(uGeometry, sampleUv);
+      if (uAtmosphericPassage > .5) {
+        float relief = smoothstep(.12, .88, geometry.a * .64 + geometry.b * .36);
+        passage = atmosphericPassage(local, uSource, uProgress, relief);
+      } else {
+        ${CONTOUR_HANDOFF_GLSL}
+        passage = vec2(handoff, mistEdge);
+      }
+    }
+    float handoff = passage.x;
+    float mistEdge = passage.y;
+    bool opening = uGateIllumination > .00001;
+    float outgoingActorCoverage = 0., incomingActorCoverage = 0.;
     vec2 outgoingPoint = vec2(sampleUv.x, 1.0 - sampleUv.y);
-    vec4 sceneColor = composeWallpaperLayers(uScene, uOutgoingBacking, uOutgoingMatte, uOutgoingSceneMatte, uOutgoingSky, uOutgoingEclipse,
+    vec4 sceneColor = vec4(0.);
+    if (handoff < 1. || opening) sceneColor = composeWallpaperLayers(uScene, uOutgoingBacking, uOutgoingMatte, uOutgoingSceneMatte, uOutgoingSky, uOutgoingEclipse,
       outgoingPoint, uProjection.zw, uOutgoingSeal, uSealAngles.x, 0., uOutgoingLayers, uOutgoingTerrain, uOutgoingPaperDelta, uOutgoingWallpaperMoon,
       uOutgoingEclipseDaylight, uOutgoingEclipseRise, uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
     if (uActorIdle > .5) {
@@ -255,12 +272,13 @@ const FRAGMENT_SHADER = `
       return;
     }
     vec2 incomingPoint = vec2(incomingSampleUv.x, 1.0 - incomingSampleUv.y);
-    vec4 incomingColor = composeWallpaperLayers(uIncomingScene, uIncomingBacking, uIncomingMatte, uIncomingSceneMatte, uIncomingSky, uIncomingEclipse,
+    vec4 incomingColor = vec4(0.);
+    if (handoff > 0. || opening) incomingColor = composeWallpaperLayers(uIncomingScene, uIncomingBacking, uIncomingMatte, uIncomingSceneMatte, uIncomingSky, uIncomingEclipse,
       incomingPoint, uIncomingProjection.zw, uIncomingSeal, uSealAngles.y, 1., uIncomingLayers, uIncomingTerrain, uIncomingPaperDelta, uIncomingWallpaperMoon,
       uIncomingEclipseDaylight, uIncomingEclipseRise, uIncomingCaseOrigin, uIncomingCaseDestination, uIncomingCaseLight, uIncomingCaseFocus, incomingActorCoverage);
     vec4 aperture = vec4(sceneColor.rgb, 0.);
     float stonework = 0.;
-    if (uGateIllumination > .00001) {
+    if (opening) {
       vec2 travel = uWallpaperOffset * uOutgoingLayers;
       vec2 gateShift = travel * smoothstep(${WALLPAPER_REVEAL_START}, ${WALLPAPER_REVEAL_END}, length(travel)) * ${GATE_WALLPAPER_DEPTH} / uProjection.zw;
       vec2 gatePoint = outgoingPoint - gateShift;
@@ -268,20 +286,13 @@ const FRAGMENT_SHADER = `
       sceneColor.rgb = aperture.rgb;
       stonework = max(aperture.a, readPainting(uOutgoingSceneMatte, gatePoint).g);
     }
-    vec4 geometry = texture2D(uGeometry, sampleUv);
-    ${CONTOUR_HANDOFF_GLSL}
     vec3 gradedScene = sceneColor.rgb;
     vec3 gradedIncoming = incomingColor.rgb;
     if (uApplyGrade > 0.5) {
-      gradedScene = applyCssGrade(sceneColor.rgb, uOutgoingGrade);
-      gradedIncoming = applyCssGrade(incomingColor.rgb, uIncomingGrade);
+      if (handoff < 1. || opening) gradedScene = applyCssGrade(sceneColor.rgb, uOutgoingGrade);
+      if (handoff > 0.) gradedIncoming = applyCssGrade(incomingColor.rgb, uIncomingGrade);
     }
 
-    if (uAtmosphericPassage > .5) {
-      vec2 mist = atmosphericPassage(local, uSource, uProgress, relief);
-      handoff = mist.x;
-      mistEdge = mist.y;
-    }
     // The leaves and the masonry travel through the same bank of mist.
     // Hold the painted structure together while the view first opens.
     float thresholdHold = stonework * (1. - smoothstep(.18, .48, uProgress));
@@ -317,6 +328,7 @@ const FRAGMENT_SHADER = `
 
 function createTexture(image, colorTexture = false, wrapLongitude = false, mipmaps = wrapLongitude) {
   const texture = new THREE.Texture(image);
+  if (image.close) texture.addEventListener('dispose', () => image.close());
   texture.colorSpace = colorTexture ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -543,6 +555,14 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       sceneTextures.delete(source); sceneTextures.set(source, cached);
       return cached.texture;
     };
+    const getGeometryTexture = image => {
+      // The tracer field and the preload can use different Image objects.
+      const key = image.currentSrc || image.src || image;
+      const texture = geometryTextures.get(key) ?? createTexture(image);
+      geometryTextures.delete(key);
+      geometryTextures.set(key, texture);
+      return texture;
+    };
     const trimTextures = () => {
       const activeTextures = new Set([
         material.uniforms.uScene.value,
@@ -574,30 +594,55 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       canvas.dataset.geometryTextures = String(geometryTextures.size);
     };
 
-    const unregisterPreparer = className.includes('boot-contour-dissolve') ? () => {}
-      : registerContourPaintingPreparer(async ({ fromImage, toImage, geometryImage }) => {
-        for (const image of new Set([fromImage, toImage, geometryImage])) {
-          if (disposed || !image?.complete || !image.naturalWidth) continue;
-          // Give the current scene a frame between large uploads.
-          await new Promise(resolve => window.requestAnimationFrame(resolve));
+    // Small masks can share a frame. Yield between large paintings, never
+    // between cache hits. initTexture is a no-op for a resident texture.
+    const uploadTextures = async (textures, bitmaps) => {
+      let start = performance.now();
+      for (const texture of textures) {
+        if (disposed) return;
+        if (performance.now() - start >= 2) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
           if (disposed) return;
-          if (image === geometryImage) {
-            if (!geometryTextures.has(image)) geometryTextures.set(image, createTexture(image));
-            renderer.initTexture(geometryTextures.get(image));
-          } else {
-            renderer.initTexture(getSceneTexture(image));
-            const entry = getWallpaperLayers(image.currentSrc || image.src);
-            if (!reducedMotion || entry?.lake) {
-              const pending = prepareWallpaperLayers(image);
-              // Cold chapter depth data must not hold up the contour reveal.
-              // Its displacement ramps in after all of its textures arrive.
-              if (entry?.delta && !entry.lake && !wallpaperTextures.has(entry)) continue;
-              const layers = await pending;
-              if (disposed) return;
-              if (layers && image === toImage && image !== fromImage) layers.readyAt = -Infinity;
-            }
-          }
+          start = performance.now();
         }
+        uploadPainting(renderer, texture, bitmaps?.get(texture));
+      }
+    };
+    const unregisterPreparer = className.includes('boot-contour-dissolve') ? () => {}
+      : registerContourPaintingPreparer(async ({ fromImage, toImage, geometryImage, layerSource }, getBitmap) => {
+        if (layerSource) {
+          const entry = getWallpaperLayers(layerSource);
+          if (entry && (!reducedMotion || entry.lake)) await prepareWallpaperLayers(entry);
+          return;
+        }
+        const uploads = [];
+        const required = [];
+        const bitmaps = new Map();
+        const stage = async (image, getTexture, cache) => {
+          const key = image.currentSrc || image.src;
+          const bitmap = cache.has(key) ? null : await getBitmap(image);
+          if (disposed) return;
+          const texture = getTexture(image);
+          uploads.push(texture);
+          if (bitmap) bitmaps.set(texture, bitmap);
+        };
+        const staging = [];
+        if (geometryImage?.naturalWidth) staging.push(stage(geometryImage, getGeometryTexture, geometryTextures));
+        for (const image of new Set([toImage, fromImage])) {
+          if (disposed || !image?.complete || !image.naturalWidth) continue;
+          staging.push(stage(image, getSceneTexture, sceneTextures));
+          const entry = getWallpaperLayers(image.currentSrc || image.src);
+          if (!entry || (reducedMotion && !entry.lake)) continue;
+          const pending = prepareWallpaperLayers(entry);
+          // Delta plates can join during the dissolve. Never wait for them
+          // before starting a chapter, or expose a partially uploaded plate.
+          if (entry.delta && !entry.lake && !wallpaperTextures.has(entry)) continue;
+          required.push(Promise.resolve(pending).then(layers => {
+            if (layers && image === toImage && image !== fromImage) layers.readyAt = -Infinity;
+          }));
+        }
+        await Promise.all(staging);
+        await Promise.all([uploadTextures(uploads, bitmaps), ...required]);
       });
 
     const prepareGatePainting = () => {
@@ -712,19 +757,25 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       renderer.clear();
     };
 
-    const prepareWallpaperLayers = (image) => {
-      const entry = getWallpaperLayers(image.currentSrc || image.src);
+    const prepareWallpaperLayers = entry => {
       if (!entry) return null;
-      if (wallpaperTextures.has(entry)) return wallpaperTextures.get(entry);
+      if (wallpaperTextures.has(entry)) {
+        const cached = wallpaperTextures.get(entry);
+        wallpaperTextures.delete(entry);
+        wallpaperTextures.set(entry, cached);
+        return cached;
+      }
       if (!wallpaperRequests.has(entry)) {
         // Contact has no rotating globe atlas, so the lake reuses that sampler.
         const paths = [entry.delta ?? entry.backing, entry.matte, entry.sceneMatte, entry.sky ?? entry.face ?? entry.water, entry.clean, entry.eclipse ?? entry.solarAtlas ?? entry.lake, entry.gateContour];
-        const pending = Promise.all(paths.map(path => path ? preloadImageUrl(`${import.meta.env.BASE_URL}${path}`) : null))
-          .then(async ([backing, matte, sceneMatte, sky, clean, eclipse, gateContour]) => {
-            if (disposed || !backing?.naturalWidth || !matte?.naturalWidth || !sceneMatte?.naturalWidth
-              || ((entry.sky || entry.water) && !sky?.naturalWidth)
-              || (entry.eclipse && (!clean?.naturalWidth || !eclipse?.naturalWidth))
-              || ((entry.solarAtlas || entry.lake) && !eclipse?.naturalWidth)) {
+        const pending = Promise.all(paths.map(path => path ? loadWallpaperSource(`${import.meta.env.BASE_URL}${path}`) : null))
+          .then(async sources => {
+            const [backing, matte, sceneMatte, sky, clean, eclipse, gateContour] = sources;
+            if (disposed || !backing || !matte || !sceneMatte
+              || ((entry.sky || entry.water) && !sky)
+              || (entry.eclipse && (!clean || !eclipse))
+              || ((entry.solarAtlas || entry.lake) && !eclipse)) {
+              sources.forEach(source => source?.close?.());
               if (!disposed) wallpaperTextures.set(entry, null);
               return null;
             }
@@ -738,22 +789,16 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
               eclipse: eclipse ? createTexture(eclipse, true, true) : null,
               gateContour: gateContour ? createTexture(gateContour, false, false, true) : null,
               terrain: entry.water ? 2 : Number(Boolean(entry.sky)),
-              face: Boolean(entry.face && sky?.naturalWidth),
+              face: Boolean(entry.face && sky),
             };
             if (textures.eclipse && (entry.solarAtlas || entry.eclipse?.endsWith('-dark-detail.webp'))) {
               textures.eclipse.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             }
-            if (entry.eclipse && !isBootCanvas) {
+            if (!isBootCanvas) {
               const uploads = [textures.eclipse, textures.clean, textures.sky, textures.backing,
                 textures.matte, textures.sceneMatte, textures.gateContour].filter(Boolean);
               try {
-                // Decoding an atlas does not upload its mip chain. Split the
-                // GPU work across frames before exposing the live globe.
-                for (const texture of uploads) {
-                  await new Promise(resolve => window.requestAnimationFrame(resolve));
-                  if (disposed) break;
-                  renderer.initTexture(texture);
-                }
+                await uploadTextures(uploads);
               } catch (error) {
                 uploads.forEach(texture => texture.dispose());
                 throw error;
@@ -775,7 +820,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     const setWallpaperLayers = (side, image, enabled, appearance) => {
       const entry = enabled && getWallpaperLayers(image.currentSrc || image.src);
-      if (entry && !wallpaperTextures.has(entry)) prepareWallpaperLayers(image);
+      if (entry && !wallpaperTextures.has(entry)) prepareWallpaperLayers(entry);
       const textures = wallpaperTextures.get(entry);
       material.uniforms[`u${side}Backing`].value = textures?.backing ?? null;
       material.uniforms[`u${side}Matte`].value = textures?.matte ?? null;
@@ -996,7 +1041,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       if (themeTransitionActive && themeTransition.fromTheme === 'boot'
         && !className.includes('boot-contour-dissolve')) {
         const home = getProjectionNode(0);
-        if (home?.naturalWidth) prepareWallpaperLayers(home);
+        if (home?.naturalWidth) prepareWallpaperLayers(getWallpaperLayers(home.currentSrc || home.src));
         clear();
         return;
       }
@@ -1103,11 +1148,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
       const outgoingTexture = getSceneTexture(outgoingImage);
       const incomingTexture = getSceneTexture(incomingImage);
-      if (!geometryTextures.has(geometryImage)) {
-        geometryTextures.set(geometryImage, createTexture(geometryImage));
-      }
-      const geometryTexture = geometryTextures.get(geometryImage);
-      geometryTextures.delete(geometryImage); geometryTextures.set(geometryImage, geometryTexture);
+      const geometryTexture = getGeometryTexture(geometryImage);
 
       let projection;
       let incomingProjection;
@@ -1238,7 +1279,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       material.uniforms.uAtmosphericPassage.value = Number(atmospheric);
       material.uniforms.uScene.value = cleanOutgoing ?? outgoingTexture;
       material.uniforms.uIncomingScene.value = cleanIncoming ?? incomingTexture;
-      material.uniforms.uGeometry.value = geometryTextures.get(geometryImage);
+      material.uniforms.uGeometry.value = geometryTexture;
       material.uniforms.uProjection.value.set(
         projection.left,
         projection.top,

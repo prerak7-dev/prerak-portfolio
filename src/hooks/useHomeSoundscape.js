@@ -12,29 +12,35 @@ import { caseStudySurface, onCaseStudySurface } from '../data/caseStudyArt.js';
 import { caseStudyLens } from '../state/caseStudyLens.js';
 import { isLightAppearance } from '../data/themeAppearance.js';
 import { educationMoon } from '../utils/chronicleLayout.js';
+import { CHAPTER_SCENE_INDICES } from '../data/chapters.js';
+import { PIGMENT_SCENE_SELECTORS } from '../data/livingPigmentArt.js';
+import { paintedHarmony } from '../data/chapterSoundscape.js';
 
 const CONTROLS = 'button,a,input,select,textarea,[role="dialog"],.archive-header,.chapter-rail,.spatial-hud,.spatial-lore-guide,.scenic-text';
 const sceneSurface = target => target instanceof Element && (!target.closest(CONTROLS) || target.closest('.gate-seal-control'));
 const touchCueMs = 2650;
 
-// Cores owns its own selection choreography. The other three chapters use
-// the same choir, including the two large bodies painted into the wallpaper.
-export function useSatelliteSound(ref, chapter, theme, portrait, play) {
+// Cores owns its own selection choreography. Elsewhere an interactive
+// landmark takes precedence over the painting behind it.
+export function useChapterSound(ref, chapter, theme, portrait, play) {
   useEffect(() => {
-    if (![2, 3, 4].includes(chapter)) return;
+    const scene = CHAPTER_SCENE_INDICES[chapter];
+    if (scene == null || scene < 2) return;
     const root = ref.current;
-    const image = root.querySelector(chapter === 2 ? '.systems-plate .environment-living-layer img'
-      : '.chronology-plate .environment-living-layer img');
-    let projection, release, active;
+    const image = root.querySelector(PIGMENT_SCENE_SELECTORS[scene]);
+    let projection, release, active, press;
     const invalidate = () => { projection = null; };
     const cue = (name, x) => {
       if (active === name) return;
       clearTimeout(release);
       active = name;
+      if (name) root.dataset.chapterCue = name;
+      else delete root.dataset.chapterCue;
       play(name, name ? x / innerWidth - .5 : 0);
     };
     const quiet = () => cue(null);
     const sample = event => {
+      if (document.hidden || getThemeContourTransition().active) return quiet();
       const button = event.target.closest('[data-harmony]');
       if (button) {
         if (active !== button.dataset.harmony) {
@@ -43,31 +49,46 @@ export function useSatelliteSound(ref, chapter, theme, portrait, play) {
         }
         return;
       }
-      if (chapter === 4 || !sceneSurface(event.target)
+      if (!sceneSurface(event.target)
         || event.target.closest('.chronicle-reading, .case-engraving')) return quiet();
       const { clientX: x, clientY: y } = event;
       projection ??= readSceneImageProjection(image,
         getSceneCoverProjection(innerWidth, innerHeight, getSceneAspectRatio(portrait)), innerWidth);
-      if (chapter === 2) {
+      if (scene === 2) {
         const surface = caseStudyLens.getSurface() ?? caseStudySurface(innerWidth, innerHeight, projection,
           portrait, isLightAppearance(theme), caseStudyLens.sample(performance.now()));
         if (onCaseStudySurface(surface, x, y)) return cue('belief', Math.min(surface.x, innerWidth));
-      } else {
+        return quiet();
+      }
+      if (scene === 3) {
         const moon = educationMoon(innerWidth, innerHeight, theme, portrait, projection);
         if (Math.hypot(x - moon.x, y - moon.y) < moon.radius) return cue('gratitude', moon.x);
       }
-      quiet();
+      return cue(paintedHarmony(scene, portrait,
+        (x - projection.left) / projection.width, (y - projection.top) / projection.height), x);
     };
     const move = event => { if (event.pointerType !== 'touch') sample(event); };
+    const down = event => {
+      if (event.pointerType === 'touch' && event.isPrimary) {
+        press = { id: event.pointerId, at: performance.now(), x: event.clientX, y: event.clientY };
+      }
+    };
     const tap = event => {
-      if (event.pointerType !== 'touch') return;
+      if (event.pointerId !== press?.id) return;
+      const start = press;
+      press = null;
+      if (!isScenicTap(start, { x: event.clientX, y: event.clientY }, performance.now() - start.at)) return quiet();
       sample(event);
       clearTimeout(release);
       release = setTimeout(quiet, touchCueMs);
     };
     const focus = event => { if (event.target.matches('[data-harmony]:focus-visible')) sample(event); };
     const leave = event => { if (event.pointerType !== 'touch') quiet(); };
-    const listeners = { pointermove: move, pointerleave: leave, pointercancel: quiet,
+    const cancel = () => { press = null; quiet(); };
+    const stopWatching = subscribeThemeContourTransition(state => {
+      if (state.active && (press || active)) cancel();
+    });
+    const listeners = { pointerdown: down, pointermove: move, pointerleave: leave, pointercancel: cancel,
       pointerup: tap, focusin: focus, focusout: quiet };
     for (const [type, fn] of Object.entries(listeners)) root.addEventListener(type, fn, { passive: true });
     window.addEventListener('resize', invalidate);
@@ -77,6 +98,8 @@ export function useSatelliteSound(ref, chapter, theme, portrait, play) {
       for (const [type, fn] of Object.entries(listeners)) root.removeEventListener(type, fn);
       window.removeEventListener('resize', invalidate);
       window.removeEventListener('blur', quiet);
+      stopWatching();
+      delete root.dataset.chapterCue;
       image?.removeEventListener('load', invalidate);
       clearTimeout(release);
       play(null, 0, true);

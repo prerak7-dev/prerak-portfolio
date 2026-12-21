@@ -145,6 +145,10 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
     const rail = railRef.current;
     if (!rail || itemCount < 1) return undefined;
 
+    const collapse = rail.querySelector('.chapter-collapse');
+    const setData = (element, key, value) => {
+      if (element.dataset[key] !== value) element.dataset[key] = value;
+    };
     let scenePosition = 0;
     let frame = 0;
     let disposed = false;
@@ -195,12 +199,15 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       const clipX = x => clamp(x, surface.x - .93 * surface.rx, surface.x + .93 * surface.rx);
       const middleRim = caseStudyRim(surface, clipX(middle), true);
       const vertical = (middleRim - rest) * attachment;
-      rail.dataset.caseRim = 'true';
+      const scrollLeft = list.scrollLeft;
+      const offsets = itemRefs.current.map(item => {
+        const x = left + item.offsetLeft + item.offsetWidth / 2 - scrollLeft;
+        return clamp(caseStudyRim(surface, clipX(x), true) - middleRim, -14, 36) * attachment;
+      });
+      setData(rail, 'caseRim', 'true');
       setCachedStyleProperty(rail, '--case-rail-shift', `${vertical.toFixed(2)}px`);
-      itemRefs.current.forEach(item => {
-        const x = left + item.offsetLeft + item.offsetWidth / 2 - list.scrollLeft;
-        const delta = clamp(caseStudyRim(surface, clipX(x), true) - middleRim, -14, 36);
-        setCachedStyleProperty(item, '--case-rail-curve', `${(delta * attachment).toFixed(2)}px`);
+      itemRefs.current.forEach((item, index) => {
+        setCachedStyleProperty(item, '--case-rail-curve', `${offsets[index].toFixed(2)}px`);
       });
     };
 
@@ -208,14 +215,14 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       frame = 0;
       const isContour = !compactQuery.matches;
       toggleCachedClass(rail, 'is-orbit-ready', isContour);
-      rail.dataset.layout = isContour ? 'contour' : 'compact';
+      setData(rail, 'layout', isContour ? 'contour' : 'compact');
       const landscape = landscapeQuery.matches;
       const visibleCount = getChapterRailCapacity(innerHeight, itemCount, landscape, innerWidth);
       const scrollable = isContour && visibleCount < itemCount;
       const scrollOffset = scrollable ? (listRef.current?.scrollLeft || 0) / CHAPTER_RAIL_SCROLL_STEP : 0;
-      rail.dataset.scrollable = String(scrollable || !isContour);
-      rail.dataset.scrollOffset = scrollOffset.toFixed(4);
-      rail.dataset.visibleCount = String(isContour ? visibleCount : Math.min(3, itemCount));
+      setData(rail, 'scrollable', String(scrollable || !isContour));
+      setData(rail, 'scrollOffset', scrollOffset.toFixed(4));
+      setData(rail, 'visibleCount', String(isContour ? visibleCount : Math.min(3, itemCount)));
       const focus = caseStudyLens.sample(performance.now());
       const surface = focus > 0 && Math.abs(scenePosition - 2) < .5 ? currentSurface(focus) : null;
       if (!isContour) {
@@ -223,8 +230,8 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         edgeMasks.reset();
         const passage = navigation?.progress ?? getStageTransition(scenePosition).mix;
         const moving = !reducedQuery.matches && passage > 0 && passage < 1;
-        rail.dataset.motionProgress = passage.toFixed(4);
-        rail.dataset.motionSource = navigation ? 'chapter' : 'scroll';
+        setData(rail, 'motionProgress', passage.toFixed(4));
+        setData(rail, 'motionSource', navigation ? 'chapter' : 'scroll');
         itemRefs.current.forEach((item, index) => {
           item.style.visibility = ''; item.inert = false; item.removeAttribute('aria-hidden');
           const lift = moving ? -8 * Math.sin(Math.PI * flightTiming(passage, index)) : 0;
@@ -232,7 +239,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         });
         if (navigation) { navigation.journey = null; navigation.items = []; }
         alignPortrait(surface);
-        rail.dataset.moving = String(moving || Boolean(surface && focus < 1));
+        setData(rail, 'moving', String(moving || Boolean(surface && focus < 1)));
         if (surface && !reducedQuery.matches && !document.hidden) scheduleRender();
         return;
       }
@@ -246,8 +253,8 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       const transition = navigation
         ? { fromIndex: navigation.target, toIndex: navigation.target, mix: navigation.progress }
         : getStageTransition(scenePosition);
-      rail.dataset.motionProgress = transition.mix.toFixed(4);
-      rail.dataset.motionSource = navigation ? 'chapter' : 'scroll';
+      setData(rail, 'motionProgress', transition.mix.toFixed(4));
+      setData(rail, 'motionSource', navigation ? 'chapter' : 'scroll');
       const bounds = { left: 16, right: innerWidth - 16, top: 82, bottom: innerHeight - (landscape ? 96 : 78) };
       const markerSize = landscapeQuery.matches ? 19.2 : 24;
       const markerCenter = 6 + markerSize / 2;
@@ -300,8 +307,10 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         const visible = separateRailItems(anchors, bounds, 6, routes);
         return followCaseRim(visible, stageIndex);
       };
+      const atStart = transition.mix === 0 && !navigation;
       const from = navigation?.items.length === itemCount ? navigation.items : layout(transition.fromIndex);
-      const to = layout(transition.toIndex);
+      const to = atStart || (!navigation && transition.fromIndex === transition.toIndex)
+        ? from : layout(transition.toIndex);
       let buttons;
       let baseButtons;
       let flightDrift;
@@ -339,7 +348,8 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
         if (flights.length) { baseButtons = from; flightDrift = drift; }
       } else {
         cancelFlights();
-        buttons = interpolateRailLayout(from, to, reducedQuery.matches ? Math.round(transition.mix) : transition.mix, bounds, flightTiming);
+        buttons = from === to ? from
+          : interpolateRailLayout(from, to, reducedQuery.matches ? Math.round(transition.mix) : transition.mix, bounds, flightTiming);
       }
       const moving = (transition.mix > 0 && transition.mix < 1) || Boolean(surface && focus < 1);
       if (rail.dataset.moving !== String(moving)) rail.dataset.moving = String(moving);
@@ -353,7 +363,7 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       (baseButtons || buttons).forEach(({ x, y, width }, index) => {
         const item = itemRefs.current[index];
         const hidden = reveals[index] <= 0;
-        item.dataset.edgeReveal = reveals[index].toFixed(4);
+        setData(item, 'edgeReveal', reveals[index].toFixed(4));
         if (item.inert !== hidden) {
           item.style.visibility = hidden ? 'hidden' : '';
           item.inert = hidden;
@@ -368,9 +378,9 @@ export function useChapterRailChoreography({ itemCount, itemRefs, railRef, listR
       });
 
       const finalPoint = renderedItems[itemCount - 1];
-      if (finalPoint) {
-        setCachedStyleProperty(rail, '--chapter-collapse-x', `${(finalPoint.x + markerCenter).toFixed(2)}px`);
-        setCachedStyleProperty(rail, '--chapter-collapse-y', `${(finalPoint.y + 76).toFixed(2)}px`);
+      if (finalPoint && collapse) {
+        setCachedStyleProperty(collapse, '--chapter-collapse-x', `${(finalPoint.x + markerCenter).toFixed(2)}px`);
+        setCachedStyleProperty(collapse, '--chapter-collapse-y', `${(finalPoint.y + 76).toFixed(2)}px`);
       }
       // The painted plate keeps drifting after scroll settles. Read its live
       // projection so the satellites remain attached to that moving contour.

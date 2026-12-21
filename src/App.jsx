@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CHAPTER_SCENE_INDICES } from './data/chapters.js';
 import { usesPortraitArtwork } from './data/cinematicViewport.js';
 import { usePortraitArtwork } from './hooks/usePortraitArtwork.js';
 import { CinematicContourDissolve } from './components/CinematicContourDissolve.jsx';
@@ -20,13 +21,14 @@ import { spatialChapters, spatialThemes } from './data/spatialPortfolioData.js';
 import { useSpatialNarrative } from './hooks/useSpatialNarrative.js';
 import { createAssetPath } from './security/contentSecurity.js';
 import { getGatewayTransition } from './state/gatewayTransitionStore.js';
-import { prepareContourPaintings, startThemeContourTransition } from './state/themeContourTransitionStore.js';
+import { prepareContourPaintings, startThemeContourTransition, getThemeContourTransition, subscribeThemeContourTransition } from './state/themeContourTransitionStore.js';
 import { GATE_CORE_COMMIT } from './utils/hingedGateMotion.js';
 import { getCinematicReadiness } from './state/cinematicReadinessStore.js';
 import { getGateSealPose, returnGateSealToRest } from './state/gateSealTurnStore.js';
 import { gateSealDissolveProgress } from './utils/gateSealMotion.js';
 import { spatialStyles } from './styles/spatialStyles.js';
 import { BOOT_CONTOUR_TRANSITION_DURATION_MS, CHAPTER_RAIL_FLIGHT_MS } from './utils/cinematicTiming.js';
+import { prepareSatelliteAppearance } from './utils/satelliteGlobeRenderer.js';
 import { warmChapterTextField } from './utils/textContourRenderer.js';
 import { loadCinematicGeometryField } from './utils/cinematicGeometryField.js';
 import { preloadAssetManifest, preloadImageUrls, preloadImageUrl } from './utils/preloadAssets.js';
@@ -36,7 +38,6 @@ const themeIds = new Set(spatialThemes.flatMap((theme) => [theme.id, `${theme.id
 const CHAPTER_SCROLL_DISTANCE_VH = 400;
 const backgroundPreloads = new Map();
 const geometryPreloads = new Map();
-const CHAPTER_SCENE_INDICES = Object.freeze([0, 1, 2, 3, 3, 4, 5]);
 
 function resolveAsset(filename) {
   return createAssetPath(import.meta.env.BASE_URL, filename);
@@ -174,6 +175,23 @@ export default function App() {
   const initialThemeRef = useRef(theme);
   const themeRequestRef = useRef(0);
   const themeTransitionBusyRef = useRef(false);
+  const nextSelection = useRef(null);
+  const navigation = useRef(null);
+  const releaseTransition = useCallback(() => {
+    if (!nextSelection.current) {
+      themeTransitionBusyRef.current = false;
+      return;
+    }
+    // Keep just the last explicit choice. Dispatch against the committed
+    // chapter and palette, never the closures that started the old dissolve.
+    requestAnimationFrame(() => {
+      const choice = nextSelection.current;
+      nextSelection.current = null;
+      themeTransitionBusyRef.current = false;
+      if (choice?.appearance) navigation.current?.theme(choice.appearance);
+      else if (choice) navigation.current?.chapter(choice.index);
+    });
+  }, []);
   const bootStartedAtRef = useRef(performance.now());
 
   useEffect(() => {
@@ -182,12 +200,48 @@ export default function App() {
 
   useEffect(() => {
     if (!experienceVisible) return;
-    const cancel = requestIdleWork(() => {
-      preloadTheme(theme);
-      preloadThemeGeometry(theme);
-    });
-    return cancel;
+    let cancel;
+    const schedule = () => {
+      cancel = requestIdleWork(() => {
+        preloadTheme(theme);
+        preloadThemeGeometry(theme);
+      });
+    };
+    if (!getThemeContourTransition().active) schedule();
+    else {
+      const unsubscribe = subscribeThemeContourTransition(state => {
+        if (state.active) return;
+        unsubscribe();
+        schedule();
+      });
+      cancel = unsubscribe;
+    }
+    return () => cancel?.();
   }, [portrait, theme, experienceVisible]);
+
+  // The outgoing relief and mist do not depend on which palette is chosen.
+  // Prime just this chapter once its entry has finished, even for touch users.
+  useEffect(() => {
+    if (!experienceVisible || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const scene = CHAPTER_SCENE_INDICES[activeIndex];
+    let cancelled = false;
+    let cancelIdle;
+    const idle = () => !cancelled && !document.hidden && !themeTransitionBusyRef.current
+      && !getThemeContourTransition().active;
+    const unsubscribe = subscribeThemeContourTransition(state => {
+      cancelIdle?.();
+      cancelIdle = null;
+      if (state.active) return;
+      cancelIdle = requestIdleWork(async () => {
+        if (!idle()) return;
+        const field = await loadCinematicGeometryField(getCinematicGeometryAsset(theme, scene, 0, { portrait })).catch(() => null);
+        if (!field?.image || !idle()) return;
+        warmChapterTextField(field.image, theme, scene, true);
+        if (idle()) prepareContourPaintings({ geometryImage: field.image }).catch(() => {});
+      }, 1100, 650);
+    });
+    return () => { cancelled = true; unsubscribe(); cancelIdle?.(); };
+  }, [activeIndex, portrait, theme, experienceVisible]);
 
   useEffect(() => {
     let cancelled = false;
@@ -347,12 +401,40 @@ export default function App() {
     bootTargetRef.current = Math.max(bootTargetRef.current, 96);
     setCinematicReady(true);
   }, []);
+  // Allow one deliberate hover or keyboard focus to warm the destination.
+  // Never compete with a running transition or a data-saving connection.
+  const warming = useRef(false);
+  const anticipate = useCallback(async ({ index = activeIndex, appearance = theme }) => {
+    if (warming.current || themeTransitionBusyRef.current || getThemeContourTransition().active
+      || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || navigator.connection?.saveData || navigator.connection?.effectiveType?.includes('2g')
+      || (index === activeIndex && appearance === theme)) return;
+    warming.current = true;
+    try {
+      const scene = CHAPTER_SCENE_INDICES[index];
+      const source = resolveAsset(getCinematicSceneAsset(appearance, scene, 0, { compact: isCompactViewport() }));
+      await Promise.all([
+        prepareContourPaintings({ layerSource: source, toTheme: appearance }),
+        appearance !== theme && prepareSatelliteAppearance(appearance),
+        preloadImageUrl(source, 'low').then(toImage => {
+          if (toImage && !themeTransitionBusyRef.current) return prepareContourPaintings({ toImage, toTheme: appearance, targetSceneIndex: scene });
+        }),
+        loadCinematicGeometryField(getCinematicGeometryAsset(appearance, scene, 0)),
+      ]);
+    } catch {
+      // A real selection still goes through the full readiness checks.
+    } finally {
+      warming.current = false;
+    }
+  }, [activeIndex, theme]);
+
   const handleThemeChange = useCallback((nextTheme) => {
-    if (
-      !themeIds.has(nextTheme)
-      || nextTheme === theme
-      || themeTransitionBusyRef.current
-    ) return;
+    if (!themeIds.has(nextTheme)) return;
+    if (themeTransitionBusyRef.current) {
+      nextSelection.current = { appearance: nextTheme };
+      return;
+    }
+    if (nextTheme === theme) return;
     themeTransitionBusyRef.current = true;
     const requestId = themeRequestRef.current + 1;
     themeRequestRef.current = requestId;
@@ -375,35 +457,24 @@ export default function App() {
       { compact: compactViewport },
     );
     const geometryFilename = getCinematicGeometryAsset(theme, sceneIndex, gatewayFrameIndex);
-    const nearbySceneFilenames = new Set();
-    if (sceneIndex === 0) {
-      nearbySceneFilenames.add(getCinematicSceneAsset(nextTheme, 1, 0, { compact: compactViewport }));
-      const gatewayFrameIndices = [
-        Math.max(0, gatewayFrameIndex - 1),
-        gatewayFrameIndex,
-        Math.min(GATEWAY_FRAME_COUNT - 1, gatewayFrameIndex + 1),
-      ];
-      gatewayFrameIndices.forEach((frameIndex) => {
-        nearbySceneFilenames.add(
-          getCinematicSceneAsset(nextTheme, sceneIndex, frameIndex, { compact: compactViewport }),
-        );
-      });
-    }
     const nextThemeAssets = getCinematicAssets(nextTheme);
     const nextThemeSeasonalVines = nextThemeAssets.seasonalVines
       ? resolveAsset(nextThemeAssets.seasonalVines)
       : null;
 
+    prepareContourPaintings({ layerSource: resolveAsset(toSceneFilename), toTheme: nextTheme }).catch(() => {});
     Promise.all([
       preloadImageUrl(resolveAsset(fromSceneFilename), 'high'),
       preloadImageUrl(resolveAsset(toSceneFilename), 'high'),
-      preloadImageUrl(resolveAsset(geometryFilename), 'high'),
-      preloadImageUrls(
-        [...nearbySceneFilenames]
-          .filter((filename) => filename !== toSceneFilename)
-          .map(resolveAsset),
-        2,
-      ),
+      preloadImageUrl(resolveAsset(geometryFilename), 'high').then(image => {
+        // The mist depends on the current painting, not the destination.
+        // Bake it while the new artwork is still arriving.
+        if (image && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          warmChapterTextField(image, theme, sceneIndex, true);
+        }
+        return image;
+      }),
+      prepareSatelliteAppearance(nextTheme)?.catch(() => {}),
       nextThemeSeasonalVines ? preloadImageUrl(nextThemeSeasonalVines, 'high') : Promise.resolve(null),
       preloadImageUrls([
         getLoreAvatarState(nextTheme, spatialChapters[activeIndex]?.id).src,
@@ -417,14 +488,14 @@ export default function App() {
       document.documentElement.classList.remove('theme-assets-preparing');
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!fromImage || !toImage || !geometryImage) {
-        themeTransitionBusyRef.current = false;
+        releaseTransition();
         return;
       }
       if (reduceMotion) {
         if (sceneIndex === 5) await prepareContourPaintings({ toImage, toTheme: nextTheme, targetSceneIndex: sceneIndex });
         if (themeRequestRef.current !== requestId) return;
         setTheme(nextTheme);
-        themeTransitionBusyRef.current = false;
+        releaseTransition();
       } else {
         await prepareContourPaintings({ fromImage, toImage, geometryImage, fromTheme: theme, toTheme: nextTheme, sceneIndex, targetSceneIndex: sceneIndex });
         if (themeRequestRef.current !== requestId) return;
@@ -449,20 +520,23 @@ export default function App() {
           }),
           onComplete: () => {
             document.documentElement.classList.remove('theme-contour-transition-active');
-            themeTransitionBusyRef.current = false;
+            releaseTransition();
           },
         });
       }
-      requestIdleWork(() => preloadTheme(nextTheme, compactViewport), 3200, 1600);
     }).catch(() => {
       if (themeRequestRef.current !== requestId) return;
       document.documentElement.classList.remove('theme-assets-preparing');
-      themeTransitionBusyRef.current = false;
+      releaseTransition();
     });
-  }, [activeIndex, theme]);
+  }, [activeIndex, theme, releaseTransition]);
   const handleChapterSelect = useCallback(async (index, { gateEntry = false } = {}) => {
-    if (!Number.isInteger(index) || index < 0 || index >= spatialChapters.length
-      || index === activeIndex || themeTransitionBusyRef.current) return;
+    if (!Number.isInteger(index) || index < 0 || index >= spatialChapters.length) return;
+    if (themeTransitionBusyRef.current) {
+      if (!gateEntry) nextSelection.current = { index };
+      return;
+    }
+    if (index === activeIndex) return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     themeTransitionBusyRef.current = true;
     const compact = isCompactViewport();
@@ -471,22 +545,24 @@ export default function App() {
     const gatewayFrameIndex = Math.round(getGatewayTransition().progress * (GATEWAY_FRAME_COUNT - 1));
     const finish = () => {
       setChapterNavigationActive(false);
-      themeTransitionBusyRef.current = false;
+      releaseTransition();
     };
     const abandon = async () => {
       try { if (gateEntry) await returnGateSealToRest({ force: true }); } catch { /* The current painting remains the fallback. */ }
       finish();
     };
     try {
+      const destination = resolveAsset(getCinematicSceneAsset(theme, targetSceneIndex, 0, { compact }));
+      prepareContourPaintings({ layerSource: destination }).catch(() => {});
       const [fromImage, toImage, geometryImage] = await Promise.all([
         preloadImageUrl(resolveAsset(getCinematicSceneAsset(theme, sceneIndex, gatewayFrameIndex, { compact }))),
-        preloadImageUrl(resolveAsset(getCinematicSceneAsset(theme, targetSceneIndex, 0, { compact }))),
+        preloadImageUrl(destination),
         preloadImageUrl(resolveAsset(getCinematicGeometryAsset(theme, sceneIndex, gatewayFrameIndex))).then(image => {
           if (image) warmChapterTextField(image, theme, sceneIndex);
           return image;
         }),
-        // A jump to Cores must also settle the underlying gate renderer.
-        preloadImageUrl(resolveAsset(getCinematicSceneAsset(theme, 0, index === 0 ? 0 : GATEWAY_FRAME_COUNT - 1, { compact }))),
+        // Only a jump to Cores needs the underlying gate ready as well.
+        index === 1 ? preloadImageUrl(resolveAsset(getCinematicSceneAsset(theme, 0, GATEWAY_FRAME_COUNT - 1, { compact }))) : null,
         loadCinematicGeometryField(getCinematicGeometryAsset(theme, targetSceneIndex, 0)).then(field => {
           if (field) warmChapterTextField(field.image, theme, targetSceneIndex);
         }),
@@ -536,7 +612,12 @@ export default function App() {
     } catch {
       await abandon();
     }
-  }, [activeIndex, goToChapter, theme]);
+  }, [activeIndex, goToChapter, theme, releaseTransition]);
+
+  useLayoutEffect(() => {
+    navigation.current = { chapter: handleChapterSelect, theme: handleThemeChange };
+    return () => { navigation.current = null; };
+  }, [handleChapterSelect, handleThemeChange]);
 
   const trackHeight = 100 + (spatialChapters.length - 1) * CHAPTER_SCROLL_DISTANCE_VH;
 
@@ -551,6 +632,7 @@ export default function App() {
         activeIndex={activeIndex}
         goToChapter={goToChapter}
         onChapterSelect={handleChapterSelect}
+        anticipate={anticipate}
         chapterNavigationActive={chapterNavigationActive}
         theme={theme}
         setTheme={handleThemeChange}

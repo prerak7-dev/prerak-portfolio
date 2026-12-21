@@ -9,7 +9,7 @@ import { subscribeSpatialMotion } from '../state/spatialMotionStore.js';
 import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
 import { subscribeGateSealTurn } from '../state/gateSealTurnStore.js';
 
-const SCENE_BY_CHAPTER = { intro: 0, cores: 1, projects: 2, professional: 3, education: 3, personal: 4, contact: 5 };
+import { SCENE_BY_CHAPTER } from '../data/chapters.js';
 const QUIET_CONTENT = 'a,button,input,textarea,select,[role="tab"],[role="dialog"],h1,h2,h3,p,.scenic-text,.contour-content,.archive-header,.spatial-hud,.spatial-lore-guide,.gate-seal-entry';
 
 const styles = `
@@ -58,7 +58,7 @@ export const ScenicDiscoveries = memo(function ScenicDiscoveries({ theme, chapte
       if (scenicDiscoveryField.trigger(hit.target, hit.point, context, performance.now())) {
         layer.dataset.lastDiscovery = String(hit.target.kind);
         layer.dataset.discoveries = String(Number(layer.dataset.discoveries || 0) + 1);
-        if (chapter === 'intro') onRipple?.(hit.point);
+        onRipple?.(hit.point);
       }
     };
     triggerRef.current = target => trigger({ target, point: { x: target.anchor[0], y: target.anchor[1] } });

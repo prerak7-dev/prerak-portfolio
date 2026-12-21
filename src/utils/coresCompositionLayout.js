@@ -119,7 +119,12 @@ export function getCoresCompositionLayout(projection, width, height, { portrait,
   if (desktop) {
     const stagger = (upper, lower) => {
       const clearance = (upper.halo + lower.halo) / 2 + 9;
-      if (Math.abs(upper.left - lower.left) < clearance) lower.top = Math.max(lower.top, upper.top + clearance);
+      const dx = Math.abs(upper.left - lower.left);
+      if (dx >= clearance) return;
+      // Curved captions need radial clearance, but the buttons are rectangular.
+      const hit = (upper.hit + lower.hit) / 2;
+      const dy = Math.sqrt(clearance * clearance - dx * dx);
+      lower.top = Math.max(lower.top, upper.top + Math.max(dy, dx < hit ? hit : 0));
     };
     stagger(satellites[0], satellites[1]);
     stagger(satellites[4], satellites[3]);

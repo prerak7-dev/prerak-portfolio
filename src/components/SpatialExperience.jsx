@@ -21,7 +21,7 @@ import { useChapterRailEntrance } from '../hooks/useChapterRailEntrance.js';
 import { useChapterRailScroll } from '../hooks/useChapterRailScroll.js';
 import { useContourContentLayout } from '../hooks/useContourContentLayout.js';
 import { useHomeCompositionLayout } from '../hooks/useHomeCompositionLayout.js';
-import { useHomeSoundscape, useSatelliteSound } from '../hooks/useHomeSoundscape.js';
+import { useHomeSoundscape, useChapterSound } from '../hooks/useHomeSoundscape.js';
 import { useTextMaterials } from '../hooks/useTextMaterials.js';
 import { useTextBrushHover } from '../hooks/useTextBrushHover.js';
 import { useAdaptiveTextContrast } from '../hooks/useAdaptiveTextContrast.js';
@@ -358,7 +358,27 @@ function caseStudyTimingStyle(entryDelay = 0) {
   };
 }
 
-function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onSelect, theme, contentReady }) {
+function useDestinationIntent(anticipate) {
+  const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), [anticipate]);
+  const cancel = () => clearTimeout(timer.current);
+  return destination => {
+    const schedule = () => {
+      cancel();
+      timer.current = setTimeout(() => anticipate?.(destination), 135);
+    };
+    return {
+      onPointerEnter: event => { if (event.pointerType === 'mouse') schedule(); },
+      onPointerLeave: cancel,
+      onFocus: event => { if (event.target.matches(':focus-visible')) schedule(); },
+      onBlur: cancel,
+      onPointerDown: cancel,
+    };
+  };
+}
+
+function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onSelect, theme, contentReady, anticipate }) {
+  const intent = useDestinationIntent(anticipate);
   const listRef = useRef(null);
   const railRef = useRef(null);
   const itemRefs = useRef([]);
@@ -410,6 +430,7 @@ function ChapterRail({ activeIndex, collapsed, intensity, onCollapsedChange, onS
               '--chapter-orbit-duration': `${7.4 + index * 0.58}s`,
               '--chapter-orbit-direction': index % 2 === 0 ? 'normal' : 'reverse',
             }}
+            {...intent({ index })}
             onClick={() => onSelect(index)}
             >
             <span className="chapter-celestial-marker" aria-hidden="true">
@@ -491,7 +512,8 @@ function ArchiveHeader({ profile, onIntro }) {
 
 const THEME_ICONS = { default: Moon, fall: Leaf, spring: Flower2, winter: Snowflake };
 
-function SpatialHud({ theme, onThemeChange, soundState, onSoundToggle }) {
+function SpatialHud({ theme, onThemeChange, soundState, onSoundToggle, anticipate }) {
+  const intent = useDestinationIntent(anticipate);
   const season = getSeason(theme);
   const light = isLightAppearance(theme);
   const audible = soundState === 'enabled';
@@ -521,6 +543,7 @@ function SpatialHud({ theme, onThemeChange, soundState, onSoundToggle }) {
             <button key={item.id} type="button"
               className={season === item.id ? 'active' : ''}
               aria-label={item.label} aria-pressed={season === item.id}
+              {...intent({ appearance: appearanceId(item.id, light) })}
               onClick={() => onThemeChange(appearanceId(item.id, light))}>
               <Icon aria-hidden="true" strokeWidth={1.5} />
               <span className="theme-icon-tooltip" role="tooltip">{item.label}</span>
@@ -529,6 +552,7 @@ function SpatialHud({ theme, onThemeChange, soundState, onSoundToggle }) {
         })}
         <button type="button" className={`appearance-toggle ${light ? 'active' : ''}`}
           role="switch" aria-label="Light appearance" aria-checked={light}
+          {...intent({ appearance: appearanceId(season, !light) })}
           onClick={() => onThemeChange(appearanceId(season, !light))}>
           {light ? <Sun aria-hidden="true" strokeWidth={1.5} /> : <Moon aria-hidden="true" strokeWidth={1.5} />}
           <span className="theme-icon-tooltip" role="tooltip">{light ? 'Switch to dark' : 'Switch to light'}</span>
@@ -1268,7 +1292,7 @@ function ContactChapter({ profile, theme }) {
       <h2 className="archive-chapter-title scene-chapter-title">{spatialChapters[6].navLabel}</h2>
       <div className="contact-atlas">
         {landmarks.map(({ name, title, detail, Icon, href, props }) => (
-          <a key={name} className={`artifact-link shore-${name}`} data-artifact={title}
+          <a key={name} className={`artifact-link shore-${name}`} data-artifact={title} data-harmony={name}
             href={href} {...props} aria-label={`${title}: ${detail}`}>
             <span className="artifact-body" aria-hidden="true" data-contour-visual={name === 'beacon' || name === 'reader' ? '' : undefined} data-contour-overhang="48">
               {name === 'courier' ? <SkyCourier /> : name === 'star'
@@ -1314,6 +1338,7 @@ export function SpatialExperience({
   activeIndex,
   goToChapter,
   onChapterSelect = goToChapter,
+  anticipate,
   chapterNavigationActive = false,
   theme,
   setTheme,
@@ -1347,7 +1372,7 @@ export function SpatialExperience({
   const soundReady = experienceVisible && activeIndex === displayedContentIndex
     && chapterCopy.phase === 'idle' && !chapterNavigationActive;
   const coresSoundReady = soundReady && activeIndex === 1;
-  useSatelliteSound(viewportRef, soundReady && sound.state === 'enabled' ? activeIndex : null, theme, portrait, playCore);
+  useChapterSound(viewportRef, soundReady && sound.state === 'enabled' ? activeIndex : null, theme, portrait, playCore);
   useEffect(() => {
     if (!coresSoundReady) playCore(null, 0, true);
   }, [coresSoundReady, playCore]);
@@ -1408,6 +1433,7 @@ export function SpatialExperience({
         intensity={atmospherePower}
         onCollapsedChange={setRailCollapsed}
         onSelect={onChapterSelect}
+        anticipate={anticipate}
         theme={theme}
       />
       <main className="archive-scene-stack" aria-live="polite">
@@ -1441,6 +1467,7 @@ export function SpatialExperience({
       <MemoSpatialHud
         theme={theme}
         onThemeChange={setTheme}
+        anticipate={anticipate}
         soundState={sound.state}
         onSoundToggle={sound.toggle}
       />

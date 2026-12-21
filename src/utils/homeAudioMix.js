@@ -1,5 +1,6 @@
 import { HOME_SOUND_ROOT, RIPPLE_TAKES, RIPPLE_TAKE_SECONDS } from '../data/homeSoundscape.js';
 import { CORE_SOUND_ROOT, coreHarmonyCue } from '../data/coreSoundscape.js';
+import { chapterCue } from '../data/chapterSoundscape.js';
 
 const busFade = .084;
 const acousticFade = .24;
@@ -54,7 +55,7 @@ export function createHomeAudioMix(Context, base) {
   limiter.release.value = .25;
   bus.connect(tone).connect(limiter).connect(context.destination);
   const assets = new Map(), tracks = new Map(), transients = new Set();
-  let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0, sealLevel = 0;
+  let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0, activeRipples = 0, sealLevel = 0;
   let coreIntent = null, coreFocus = null, coreRelease;
 
   const update = (param, target, timeConstant) => {
@@ -145,12 +146,52 @@ export function createHomeAudioMix(Context, base) {
     });
   };
 
+  // A short, panned glass overtone answers the choir. Schedule against the
+  // audio clock so a busy animation frame cannot change the rhythm.
+  let phrase, lastPhrase = -Infinity;
+  const releasePhrase = () => {
+    if (!phrase) return;
+    update(phrase.gain, 0, .065);
+    phrase = null;
+  };
+  const playPhrase = ({ notes, step, pan }) => {
+    const now = context.currentTime;
+    if (now - lastPhrase < .2) return;
+    lastPhrase = now;
+    releasePhrase();
+    const envelope = context.createGain(), stereo = context.createStereoPanner?.();
+    phrase = envelope;
+    if (stereo) { stereo.pan.value = pan; envelope.connect(stereo).connect(bus); }
+    else envelope.connect(bus);
+    let remaining = notes.length;
+    notes.forEach((frequency, i) => {
+      const note = context.createOscillator(), gain = context.createGain();
+      const start = now + i * step;
+      note.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(.028 / (1 + .25 * i), start + .043);
+      gain.gain.exponentialRampToValueAtTime(.00001, start + 1.22);
+      note.connect(gain).connect(envelope);
+      transients.add(note);
+      note.onended = () => {
+        transients.delete(note);
+        note.disconnect(); gain.disconnect();
+        if (--remaining === 0) {
+          envelope.disconnect(); stereo?.disconnect();
+          if (phrase === envelope) phrase = null;
+        }
+      };
+      note.start(start); note.stop(start + 1.24);
+    });
+  };
+
   const switchCore = cue => {
     if (coreFocus && coreFocus !== cue?.kind) voice(coreFocus, null);
     coreFocus = cue?.kind ?? null;
     if (cue) voice(cue.kind, cue);
   };
   const clearCore = () => {
+    releasePhrase();
     clearTimeout(coreRelease);
     coreIntent = null;
     switchCore(null);
@@ -195,7 +236,9 @@ export function createHomeAudioMix(Context, base) {
       const intent = { name };
       coreIntent = intent;
       clearTimeout(coreRelease);
-      const cue = coreHarmonyCue(name, pan);
+      const cue = chapterCue(name, pan);
+      if (cue?.notes) playPhrase(cue);
+      else releasePhrase();
       // Bridge short gaps between bodies and hold the previous voice while the next decodes.
       coreRelease = setTimeout(() => switchCore(null), cue ? 850 : 105);
       if (cue) load(cue.kind).then(buffer => {
@@ -215,14 +258,15 @@ export function createHomeAudioMix(Context, base) {
       if (!isAudible()) return;
       const started = performance.now();
       load('ripple').then(buffer => {
-        if (!buffer || !isAudible() || transients.size >= 3 || performance.now() - started > 250) return;
+        if (!buffer || !isAudible() || activeRipples >= 3 || performance.now() - started > 250) return;
         const source = context.createBufferSource(), gain = context.createGain(), panner = context.createStereoPanner?.();
         source.buffer = buffer;
         source.connect(gain);
         gain.gain.value = .55;
         if (panner) { panner.pan.value = pan; gain.connect(panner).connect(bus); } else gain.connect(bus);
+        activeRipples++;
         transients.add(source);
-        source.onended = () => { transients.delete(source); source.disconnect(); gain.disconnect(); panner?.disconnect(); };
+        source.onended = () => { activeRipples--; transients.delete(source); source.disconnect(); gain.disconnect(); panner?.disconnect(); };
         // Align an already-decoded asset with the accepted ripple, not the pointerdown.
         const offset = rippleTake * RIPPLE_TAKE_SECONDS;
         rippleTake = (rippleTake + 1) % RIPPLE_TAKES;

@@ -4,7 +4,7 @@ function print(id, alt, caption) {
 
 export const hobbies = [
   {
-    name: 'Sports',
+    name: 'Sports', harmony: 'sports',
     prints: [
       print('football', 'A footballer shooting beneath the Himalayas', 'One last goal before the light goes.'),
       print('basketball', 'A basketball arcs toward the hoop against a full moon', 'For a second, the moon is in play.'),
@@ -12,7 +12,7 @@ export const hobbies = [
     ],
   },
   {
-    name: 'Art',
+    name: 'Art', harmony: 'art',
     prints: [
       print('watercolor', 'A mountain study in watercolor beside a brush and pigments', 'Leave the snow to the paper.'),
       print('kathmandu', 'The rooftops of Kathmandu drawn in ink at dusk', 'Kathmandu, one roofline at a time.'),
@@ -20,7 +20,7 @@ export const hobbies = [
     ],
   },
   {
-    name: 'Music',
+    name: 'Music', harmony: 'music',
     prints: [
       print('guitar', 'An acoustic guitar beside a rain-streaked window', 'The rain keeps better time than I do.'),
       print('keys', 'Hands on piano keys in a shaft of golden light', 'A chord, and the room changes.'),
@@ -28,7 +28,7 @@ export const hobbies = [
     ],
   },
   {
-    name: 'Literature',
+    name: 'Literature', harmony: 'literature',
     prints: [
       print('merlin', 'A castle and a forest rising from an open book', 'A whole kingdom in the fold.'),
       print('library', 'A spiral staircase winds up through a sunlit library', 'Somewhere upstairs, a book waits.'),

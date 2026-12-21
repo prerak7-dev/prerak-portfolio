@@ -73,7 +73,7 @@ export function HobbiesChapter({ active, title, theme }) {
       <div className="hobby-sections" role="group" aria-label="Hobby collections" data-contour-visual>
         {hobbies.map((collection, i) => {
           const Icon = icons[collection.name];
-          return <button type="button" key={collection.name} aria-pressed={section === i} onClick={() => setSection(i)}>
+          return <button type="button" key={collection.name} data-harmony={collection.harmony} aria-pressed={section === i} onClick={() => setSection(i)}>
             <Icon aria-hidden="true" />{collection.name}
           </button>;
         })}
@@ -87,7 +87,7 @@ export function HobbiesChapter({ active, title, theme }) {
               aria-hidden={group !== section} inert={group !== section ? '' : undefined}>
               {collection.prints.map((item, index) => {
                 const side = (index - positions[group] + 4) % 3 - 1;
-                return <button type="button" key={item.id} className="hobby-print" data-side={side}
+                return <button type="button" key={item.id} data-harmony={collection.harmony} className="hobby-print" data-side={side}
                   aria-label={side ? `Show ${item.caption}` : `Enlarge: ${item.caption}`}
                   title={side ? item.caption : 'Enlarge artwork'}
                   onClick={() => side ? step(side) : viewer.current.showModal()}>

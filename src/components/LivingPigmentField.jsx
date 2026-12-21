@@ -134,16 +134,21 @@ export const LivingPigmentField = memo(function LivingPigmentField({ theme, read
       Object.assign(transition, next); animation?.invalidate();
     });
     const unsubscribeSeal = subscribeGateSealTurn(() => animation?.invalidate());
-    const unregisterPreparer = registerContourPaintingPreparer(async ({ toImage, toTheme, targetSceneIndex }) => {
-      if (!atlasReady || disposed) return;
+    const unregisterPreparer = registerContourPaintingPreparer(async ({ toImage, toTheme, targetSceneIndex }, getBitmap) => {
+      if (!atlasReady || disposed || !toImage) return;
       const portrait = toImage.naturalHeight > toImage.naturalWidth;
       const key = resourceKey(toTheme, targetSceneIndex, portrait);
+      if (renderer.has(key)) return;
       const field = await loadCinematicGeometryField(getCinematicGeometryAsset(toTheme, targetSceneIndex, 0, { portrait })).catch(() => null);
       if (disposed || !field?.image) return;
+      const [bitmap, flow] = await Promise.all([getBitmap(), getBitmap(field.image)]);
       await new Promise(resolve => requestAnimationFrame(resolve));
       if (disposed) return;
-      renderer.prepare(key, targetSceneIndex, portrait, toImage, field.image, getTracerSceneField(toTheme, targetSceneIndex, { portrait }));
+      renderer.prepare(key, targetSceneIndex, portrait, toImage, field.image, getTracerSceneField(toTheme, targetSceneIndex, { portrait }), bitmap, flow);
       if (!resources.get(key)) resources.set(key, { image: toImage, field, firstDraw: null });
+      // Don't run the pigment upload and the entire outgoing text snapshot
+      // in the same frame on a cold palette.
+      await new Promise(resolve => requestAnimationFrame(resolve));
     });
     const mutation = new MutationObserver(() => { quietDirty = true; animation?.invalidate(); });
     mutation.observe(root, { childList: true, subtree: true, characterData: true });

@@ -5,6 +5,14 @@ import eutemiaUrl from '../fonts/Eutemia.ttf?url';
 import { gateSealStyles } from './gateSealStyles.js';
 
 export const homeCompositionStyles = `
+  /* Keep the moving rail's coordinates local to each button. */
+  @property --chapter-compact-flight-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --case-rail-curve { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --case-rail-shift { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --chapter-tab-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --chapter-tab-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --chapter-drift-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @property --chapter-drift-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
   @font-face {
     font-family: 'American Text'; src: url('${americanTextUrl}') format('truetype');
     font-style: normal; font-weight: 400; font-display: swap;
@@ -216,6 +224,12 @@ export const homeCompositionStyles = `
     translate: var(--traveller-depth-x, 0px) calc(-50% + var(--traveller-depth-y, 0px));
   }
   .archive-viewport .home-composition .intro-manifesto-line { font-size: calc(16px * var(--home-motto-scale)); line-height: 1.25; transform: none; }
+  /* Eutemia's capitals can rise almost half an em above the line.
+     Extend the pigment surface without moving the anchored baseline. */
+  .archive-viewport .home-composition .intro-manifesto-line > .scenic-text {
+    padding: .5em .3em .2em; margin: -.5em -.3em -.2em;
+    overflow: visible;
+  }
   .archive-viewport [data-home-awaiting] { visibility: hidden !important; }
   .archive-viewport .home-composition .ecliptic-typography {
     --ecliptic-lead: 20px; --ecliptic-word: 72px; --ecliptic-credit: 14px;
@@ -240,7 +254,9 @@ export const homeCompositionStyles = `
   .archive-viewport .ecliptic-title .ecliptic-word { font: 400 var(--ecliptic-word)/.98 var(--chapter-title-font) !important; text-transform: none; }
   .archive-viewport .ecliptic-typography .ecliptic-credit {
     margin-left: min(var(--home-index-credit-inset, 25vw), max(0px, calc(100vw - var(--home-index-left, 13vw) - 8.5em - 16px)));
-    margin-top: max(5px, calc(var(--ecliptic-credit-drop) - .98 * var(--ecliptic-word)));
+    padding-block: .5em .2em; overflow: visible;
+    margin-top: calc(max(5px, var(--ecliptic-credit-drop) - .98 * var(--ecliptic-word)) - .5em);
+    margin-bottom: -.2em;
     color: var(--ecliptic-secondary); white-space: nowrap;
     font: 400 calc(var(--ecliptic-credit) * var(--home-credit-scale))/1.25 'Eutemia', 'Manrope', sans-serif !important; text-transform: none;
   }
@@ -284,7 +300,7 @@ export const homeCompositionStyles = `
     .archive-viewport .ecliptic-typography .ecliptic-credit {
       position: absolute;
       top: max(100%, calc(var(--home-thought-top) - max(var(--home-index-top, 18%), var(--mobile-nav-top, 110px) + 62px) + 30px));
-      margin-top: 0;
+      margin-top: -.5em;
     }
   }
   @media (forced-colors: active) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadPainting } from './preloadAssets.js';
 import { CONTOUR_HANDOFF_GLSL, CONTOUR_NOISE_GLSL } from './contourDissolveShader.js';
 import { createPigmentSeeds, MAX_PIGMENT_QUIET_RECTS, PIGMENT_COMPACT_COUNT, PIGMENT_DESKTOP_COUNT } from './livingPigmentMotion.js';
 import { getPigmentSubjects } from '../data/livingPigmentArt.js';
@@ -133,7 +134,8 @@ export function createLivingPigmentRenderer(canvas) {
       sprites?.dispose(); sprites = texture(image); renderer.initTexture(sprites);
       entries.forEach(entry => { entry.material.uniforms.uSprites.value = sprites; });
     },
-    prepare(key, sceneIndex, portrait, painting, flowImage, field) {
+    has: key => entries.has(key),
+    prepare(key, sceneIndex, portrait, painting, flowImage, field, bitmap, flowBitmap) {
       if (entries.has(key) || !sprites) return;
       const compact = width <= 1100 || height <= 500;
       const count = compact ? PIGMENT_COMPACT_COUNT : PIGMENT_DESKTOP_COUNT;
@@ -153,7 +155,9 @@ export function createLivingPigmentRenderer(canvas) {
       const mesh = new THREE.Mesh(geometries.get(geometryKey), material);
       mesh.frustumCulled = false; mesh.visible = false;
       scene.add(mesh); entries.set(key, { mesh, material, painting: paintingTexture, flow, sceneIndex });
-      renderer.initTexture(paintingTexture); renderer.initTexture(flow); renderer.compile(scene, camera);
+      uploadPainting(renderer, paintingTexture, bitmap);
+      uploadPainting(renderer, flow, flowBitmap);
+      renderer.compile(scene, camera);
     },
     draw(layers, time, quietRects, quality = 1, entrance = 1) {
       entries.forEach(entry => { entry.mesh.visible = false; });

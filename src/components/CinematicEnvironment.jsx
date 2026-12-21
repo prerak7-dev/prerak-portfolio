@@ -33,7 +33,7 @@ import { preloadImageUrl } from '../utils/preloadAssets.js';
 import { loadCinematicGeometryField } from '../utils/cinematicGeometryField.js';
 import { isPaintingReady } from '../utils/paintingReadiness.js';
 import { gatewayBackingProgress, gatewayPlateOpacity, GATEWAY_DISSOLVE_END } from '../utils/cinematicTiming.js';
-import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
+import { getThemeContourTransition, subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
 import { getThemeVignetteOpacity } from '../utils/themeExposure.js';
 
 function clamp(value, min = 0, max = 1) {
@@ -225,6 +225,9 @@ export function CinematicEnvironment({
   }), [theme]);
 
   useEffect(() => {
+    // This is the loader's readiness barrier. Later palette changes have
+    // their own visible-plate check; don't revive evicted hidden images.
+    if (experienceVisible) return;
     let cancelled = false;
     const images = [
       ...imageRefs.current,
@@ -248,6 +251,7 @@ export function CinematicEnvironment({
     coresFilename,
     gatewayFilenames,
     assets.seasonalVines,
+    experienceVisible,
     onReady,
   ]);
 
@@ -530,8 +534,12 @@ export function CinematicEnvironment({
     imageRefs.current.forEach((image, frameIndex) => {
       if (image?.getAttribute('src') === image.dataset.src) ensureGatewayFrame(frameIndex);
     });
-    ensureGatewayFrame(0);
-    ensureSceneImage(1);
+    const changing = getThemeContourTransition();
+    const swappingPalette = changing.active && changing.kind === 'theme' && changing.fromTheme !== 'boot';
+    if (!swappingPalette) {
+      ensureGatewayFrame(0);
+      ensureSceneImage(1);
+    }
 
     const updateGatewayPlateMotion = () => {
       const root = rootRef.current;
@@ -601,18 +609,33 @@ export function CinematicEnvironment({
       updateChapterReadiness();
     }
 
+    let deferredNeighbors;
+    const prepareNeighbors = ({ fromIndex, toIndex }) => {
+      ensureSceneContour(Math.max(0, fromIndex - 1));
+      ensureSceneContour(toIndex);
+      ensureSceneContour(Math.min(5, toIndex + 1));
+      // The stationary shared Education/Experience plate has from === to.
+      // Prime both scroll directions after the visible palette has settled.
+      ensureSceneImage(fromIndex - 1);
+      ensureSceneImage(toIndex);
+      if (fromIndex === toIndex) ensureSceneImage(toIndex + 1);
+    };
     const applyMotion = ({ scenePosition, direction }) => {
       const root = rootRef.current;
       if (!root) return;
 
       const atmosphereTransition = getCinematicAtmosphereTransition(scenePosition);
-      for (const sceneIndex of new Set([
-        atmosphereTransition.fromIndex, atmosphereTransition.toIndex,
-        Math.max(0, atmosphereTransition.fromIndex - 1),
-        Math.min(5, atmosphereTransition.toIndex + 1),
-      ])) ensureSceneContour(sceneIndex);
+      const transition = getThemeContourTransition();
+      ensureSceneContour(atmosphereTransition.fromIndex);
       ensureSceneImage(atmosphereTransition.fromIndex);
-      ensureSceneImage(atmosphereTransition.toIndex);
+      // A palette reveal doesn't need three neighboring contour readbacks.
+      // Real scroll movement still prepares both sides immediately.
+      if (transition.active && transition.kind === 'theme' && atmosphereTransition.mix === 0) {
+        deferredNeighbors = atmosphereTransition;
+      } else {
+        deferredNeighbors = null;
+        prepareNeighbors(atmosphereTransition);
+      }
       if (scenePosition - Math.floor(scenePosition) > 0.68) {
         ensureSceneImage(Math.min(5, atmosphereTransition.toIndex + 1));
       }
@@ -643,8 +666,10 @@ export function CinematicEnvironment({
       gatewayTransitionPulse = transitionPulse;
       gatewayScenePosition = scenePosition;
       gatewayTravelDirection = travelDirection;
-      ensureGatewayFrame(Math.floor(gatewayFrameTarget));
-      ensureGatewayFrame(Math.ceil(gatewayFrameTarget));
+      if (!transition.active || transition.kind !== 'theme' || scenePosition < 1) {
+        ensureGatewayFrame(Math.floor(gatewayFrameTarget));
+        ensureGatewayFrame(Math.ceil(gatewayFrameTarget));
+      }
       commitGatewayFrame();
 
       toggleCachedClass(root, 'direction-forward', travelDirection > 0);
@@ -724,8 +749,16 @@ export function CinematicEnvironment({
     };
 
     const unsubscribe = subscribeSpatialMotion(applyMotion);
+    const stopWatchingTheme = subscribeThemeContourTransition(state => {
+      if (!state.active && deferredNeighbors) {
+        ensureGatewayFrame(0, 'low');
+        prepareNeighbors(deferredNeighbors);
+        deferredNeighbors = null;
+      }
+    });
     return () => {
       cancelled = true;
+      stopWatchingTheme();
       paintingRoot.removeEventListener('load', paintingLoaded, true);
       paintingRoot.removeEventListener('error', paintingLoaded, true);
       clearCinematicPaintings(paintingOwner);

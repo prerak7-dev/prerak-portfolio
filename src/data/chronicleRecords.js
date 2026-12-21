@@ -1,6 +1,6 @@
 export const careerRecords = [
   {
-    id: 'ramapo', marker: 'Ramapo', date: 'Dec 2017 - May 2021',
+    id: 'ramapo', harmony: 'hope', marker: 'Ramapo', date: 'Dec 2017 - May 2021',
     title: 'Student Data Analyst', institution: 'Center for Student Success, Ramapo College of New Jersey',
     place: 'Mahwah, NJ',
     passages: [
@@ -10,7 +10,7 @@ export const careerRecords = [
     ],
   },
   {
-    id: 'americaneagle', marker: 'Americaneagle.com', date: 'Jul 2021 - Apr 2024',
+    id: 'americaneagle', harmony: 'belief', marker: 'Americaneagle.com', date: 'Jul 2021 - Apr 2024',
     title: 'Web Application Developer', institution: 'Americaneagle.com', place: 'Des Plaines, IL',
     passages: [
       ['Technical delivery', 'Led project estimation, translated client requirements into engineering tasks, and coordinated releases across distributed teams.'],
@@ -28,22 +28,22 @@ export const careerRecords = [
 
 export const leadershipRecords = [
   {
-    id: 'sports-club', date: '2014 - 2016', title: 'President- St. Xaviers Sports Club',
+    id: 'sports-club', harmony: 'courage', date: '2014 - 2016', title: 'President- St. Xaviers Sports Club',
     institution: 'St Xaviers Sports Club', place: 'Kathmandu, Nepal',
   },
   {
-    id: 'orientation', date: '2019 - 2021', title: 'Peer Facilitator & Orientation Leader',
+    id: 'orientation', harmony: 'kindness', date: '2019 - 2021', title: 'Peer Facilitator & Orientation Leader',
     institution: 'Ramapo College of New Jersey',
   },
   {
-    id: 'sigma-alpha-pi', date: '2019 - 2021', title: 'Founding Chapter President - Sigma Alpha Pi Chapter at Ramapo College',
+    id: 'sigma-alpha-pi', harmony: 'love', date: '2019 - 2021', title: 'Founding Chapter President - Sigma Alpha Pi Chapter at Ramapo College',
     institution: 'The National Society of Leadership and Success, Sigma Alpha Pi',
     campus: 'Ramapo College of New Jersey',
   },
 ];
 
 export const degreeRecord = {
-  id: 'computer-science', marker: 'Ramapo College', date: 'September 2017 - June 2021',
+  id: 'computer-science', harmony: 'knowledge', marker: 'Ramapo College', date: 'September 2017 - June 2021',
   title: 'Bachelor of Science in Computer Science', institution: 'Ramapo College of New Jersey', place: 'Mahwah, NJ',
   passages: [
     ['Applied computer science', 'Evaluated whether student feedback could signal a need for academic support before grades declined.'],

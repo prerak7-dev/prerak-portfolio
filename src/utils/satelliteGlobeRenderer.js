@@ -5,6 +5,7 @@ import { isSolarGlobe, satelliteGlobeAtlas, satelliteGlobeTurn } from '../data/s
 import { SATELLITE_LIGHT_GLSL, satelliteGold, satelliteSun } from '../data/satelliteLight.js';
 import { isLightAppearance } from '../data/themeAppearance.js';
 import { createTracerAnimation } from './tracerAnimation.js';
+import { loadWallpaperSource } from './preloadAssets.js';
 
 export const SATELLITE_TILE_SIZE = 192;
 const COLUMNS = 4;
@@ -112,6 +113,7 @@ function createRenderer() {
       const transitioning = element.hasAttribute('data-live-contour-active');
       for (const skin of skins) {
         if (!(transitioning ? skin.layer.dataset.liveContourRole : skin.layer.dataset.current === 'true')) continue;
+        if (transitioning && skin.layer.hasAttribute('data-contour-clear')) continue;
         const texture = getTexture(skin.path);
         if (!texture) continue;
         if (reducedMotion && skin.canvas.hasAttribute('data-globe-painted') && skin.lastTurn === 0) continue;
@@ -120,6 +122,10 @@ function createRenderer() {
       }
     }
 
+    paintSurfaces(surfaces);
+  };
+
+  function paintSurfaces(surfaces) {
     // Batch the visible skins into one WebGL context. Each DOM surface retains
     // its own canvas so the contour renderer can mask both themes independently.
     for (let start = 0; start < surfaces.length; start += COLUMNS ** 2) {
@@ -149,20 +155,31 @@ function createRenderer() {
         if (!canvas.hasAttribute('data-globe-painted')) canvas.setAttribute('data-globe-painted', '');
       });
     }
-  };
+  }
 
-  const loader = new THREE.TextureLoader();
-  // Keep GPU textures only for appearances actually encountered, sharing
-  // a solar map between the seven rail buttons and Contact.
-  function getTexture(path) {
+  // Share one pending atlas across all bodies with the same artwork.
+  const pending = new Map();
+  function loadTexture(path) {
     if (textures.has(path)) return textures.get(path);
-    textures.set(path, null);
-    loader.load(`${import.meta.env.BASE_URL}${path}`, texture => {
+    if (pending.has(path)) return pending.get(path);
+    const request = loadWallpaperSource(`${import.meta.env.BASE_URL}${path}`).then(source => {
+      if (!source) return null;
+      const texture = new THREE.Texture(source);
       texture.wrapS = THREE.RepeatWrapping;
+      texture.needsUpdate = true;
       textures.set(path, texture);
       animation?.invalidate();
-    }, undefined, () => { /* Keep the matching painted fallback. */ });
-    return null;
+      return texture;
+    }).catch(() => null).finally(() => {
+      pending.delete(path);
+      if (!textures.has(path)) textures.set(path, null);
+    });
+    pending.set(path, request);
+    return request;
+  }
+  function getTexture(path) {
+    if (!textures.has(path)) loadTexture(path);
+    return textures.get(path);
   }
   atlas.addEventListener('webglcontextlost', () => {
     for (const body of bodies) for (const { canvas } of body.skins) canvas.removeAttribute('data-globe-painted');
@@ -170,6 +187,27 @@ function createRenderer() {
   atlas.addEventListener('webglcontextrestored', () => animation?.invalidate());
 
   return {
+    async prepare(appearance) {
+      const paths = new Set();
+      for (const body of bodies) {
+        const skin = body.skins.find(item => item.appearance === appearance);
+        if (skin) paths.add(skin.path);
+      }
+      await Promise.all([...paths].map(loadTexture));
+      if (renderer.getContext().isContextLost()) return;
+      // Populate only the hidden incoming faces. Use the live orbital clock
+      // without ticking it or disturbing the current compositor surfaces.
+      const surfaces = [];
+      for (const body of bodies) {
+        const skin = body.skins.find(item => item.appearance === appearance);
+        const texture = skin && textures.get(skin.path);
+        if (!texture || skin.layer.dataset.current === 'true' || skin.layer.dataset.liveContourRole
+          || body.angle === undefined || skin.canvas.hasAttribute('data-globe-painted')) continue;
+        surfaces.push({ ...skin, skin, texture, turnTime: elapsed, body,
+          turn: satelliteGlobeTurn(body.group, body.index, elapsed) });
+      }
+      paintSurfaces(surfaces);
+    },
     add(element, group, index) {
       const solar = isSolarGlobe(group);
       const atlasPath = solar ? coresGlobeAtlas : satelliteGlobeAtlas;
@@ -200,6 +238,10 @@ function createRenderer() {
       };
     },
   };
+}
+
+export function prepareSatelliteAppearance(appearance) {
+  return shared?.prepare(appearance);
 }
 
 export function trackSatelliteGlobe(element, group, index) {

@@ -1,6 +1,7 @@
 import { retryAssetLoad } from './assetLoadRetry.js';
 
 const pendingImageLoads = new Map();
+const pendingDecodes = new WeakMap();
 const pendingAssetFetches = new Map();
 const decodedImageCache = new Map();
 const MAX_DECODED_IMAGE_CACHE = 36;
@@ -57,14 +58,54 @@ function requestImage(url, priority = 'auto') {
 async function loadImage(url, decode, priority = 'auto') {
   if (!decode) return requestAsset(url, priority);
   const result = await requestImage(url, priority);
-  if (result.loaded && decode) {
-    try {
-      await result.image.decode();
-    } catch (error) {
-      // The load event still confirms that the resource is locally available.
+  if (result.loaded && result.image.decode) {
+    const { image } = result;
+    // Share an in-flight decode, but revalidate later cache hits: browsers
+    // may discard decoded pixels under memory pressure.
+    if (!pendingDecodes.has(image)) {
+      pendingDecodes.set(image, image.decode()
+        .catch(() => {}) // The load event still confirms availability.
+        .finally(() => pendingDecodes.delete(image)));
     }
+    await pendingDecodes.get(image);
   }
   return result;
+}
+
+// ImageBitmap uploads ignore WebGL's flipY flag. Apply the same orientation
+// and straight-alpha rules at decode time for both plates and masks.
+const uploadOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+
+export async function decodeUploadBitmap(url, image) {
+  if (!url || typeof createImageBitmap !== 'function') return null;
+  try {
+    // A scene already loaded by <img> must never incur a second download.
+    const response = await fetch(url, image ? { cache: 'only-if-cached', mode: 'same-origin' } : undefined);
+    if (response.ok) return await createImageBitmap(await response.blob(), uploadOptions);
+  } catch { /* Some browsers cannot read an image from the HTTP cache. */ }
+  if (image) {
+    try { return await createImageBitmap(image, uploadOptions); } catch { /* Use the original image. */ }
+  }
+  return null;
+}
+
+// Borrow a bitmap just for the upload. Three still needs the original image
+// for context restoration after the shared bitmap has been released.
+export function uploadPainting(renderer, texture, bitmap) {
+  if (!bitmap) return renderer.initTexture(texture);
+  const image = texture.image;
+  try {
+    texture.image = bitmap;
+    renderer.initTexture(texture);
+  } finally {
+    texture.image = image;
+  }
+}
+
+export async function loadWallpaperSource(url) {
+  const bitmap = await decodeUploadBitmap(url);
+  if (bitmap) return bitmap;
+  return preloadImageUrl(url);
 }
 
 export async function preloadImageUrl(url, priority = 'auto') {

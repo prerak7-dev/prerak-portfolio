@@ -24,7 +24,9 @@ export const coresCompositionStyles = `
   }
   .archive-app .archive-viewport .cores-chapter-heading .cores-chapter-subtitle {
     font: 400 30px/1.34 var(--core-script-font) !important;
-    font-synthesis: none; text-transform: none; letter-spacing: 0; margin: var(--core-intro-gap, 10px) 0 0;
+    font-synthesis: none; text-transform: none; letter-spacing: 0;
+    padding-block: .5em .2em; margin: calc(var(--core-intro-gap, 10px) - .5em) 0 -.2em;
+    overflow: visible; box-sizing: content-box;
     text-wrap: pretty; overflow-wrap: normal;
   }
   .archive-app .archive-viewport .contour-cores .cores-chapter-subtitle em {
@@ -75,6 +77,7 @@ export const coresCompositionStyles = `
   .archive-app .archive-viewport .core-sun-engraving {
     position: absolute; left: var(--core-left); top: var(--core-top);
     translate: -50% -50%;
+    padding-block: .55em; overflow: visible;
     color: #38261d;
     text-shadow: 0 -1px 0 #110d0b80, 0 1px 0 #fff4dfb8;
     font: 400 var(--core-size)/1 var(--core-script-font);
@@ -94,6 +97,7 @@ export const coresCompositionStyles = `
   }
   .archive-app .archive-viewport .contour-cores .core-detail-greek {
     font: 400 22px/1.15 var(--core-script-font) !important; color: var(--core-ink);
+    padding-block: .55em .2em; margin-block: -.55em -.2em; overflow: visible;
   }
   .archive-app .archive-viewport .contour-cores .core-detail :is(.core-detail-copy, .core-detail-quote, .core-detail-credit) {
     color: var(--core-ink); margin: 0; text-transform: none; font-size: 14px; line-height: 1.38;
@@ -127,7 +131,7 @@ export const coresCompositionStyles = `
   .core-moon-assembly {
     position: absolute; left: 50%; top: 50%; pointer-events: none;
     width: var(--core-halo); aspect-ratio: 1;
-    translate: calc(-50% + var(--moon-bob-x, 0px)) calc(-50% + var(--moon-bob-y, 0px));
+    translate: -50% -50%;
     transition: scale 360ms cubic-bezier(.2,.7,.25,1);
   }
   .core-atlas-moon {

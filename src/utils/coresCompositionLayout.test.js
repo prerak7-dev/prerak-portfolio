@@ -99,6 +99,16 @@ test('the introduction balances the title and Belief without crossing a nearer s
   assert(compact.heading.top + compact.heading.height <= courageTop - 8);
 });
 
+test('Hope clears both the Love button and the Wonder title on a laptop', () => {
+  const { anchors, satellites } = getCoresCompositionLayout(getSceneCoverProjection(1200, 750, 16 / 9),
+    1200, 750, { contentTop: 130 });
+  const [, , , hope, love] = satellites;
+  const dx = Math.abs(hope.left - love.left), dy = Math.abs(hope.top - love.top);
+  assert(Math.max(dx, dy) >= (hope.hit + love.hit) / 2);
+  assert(Math.hypot(dx, dy) >= (hope.halo + love.halo) / 2);
+  assert(hope.top + hope.halo / 2 < anchors[2].top);
+});
+
 test('desktop enlarges each moon separately and keeps its caption inside the viewport', () => {
   const projection = getSceneCoverProjection(1440, 900, 16 / 9);
   const regular = getCoresCompositionLayout(projection, 1440, 900, { contentTop: 105, desktop: false });

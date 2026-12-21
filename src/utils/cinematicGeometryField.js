@@ -1,4 +1,5 @@
 import { createAssetPath } from '../security/contentSecurity.js';
+import { preloadImageUrl } from './preloadAssets.js';
 
 const FIELD_WIDTH = 640;
 const FIELD_HEIGHT = 360;
@@ -198,34 +199,44 @@ function buildStreamlines(field, seed, options = {}) {
   return Object.freeze(streamlines);
 }
 
-function decodeImage(url) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.decoding = 'async';
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Unable to load cinematic geometry field: ${url}`));
-    image.src = url;
-  });
-}
-
 async function decodeGeometryField(filename) {
   const url = createAssetPath(import.meta.env.BASE_URL, filename);
-  const image = await decodeImage(url);
+  const image = await preloadImageUrl(url);
+  if (!image) throw new Error(`Unable to load cinematic geometry field: ${url}`);
   const canvas = document.createElement('canvas');
   canvas.width = FIELD_WIDTH;
   canvas.height = FIELD_HEIGHT;
   const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
   if (!context) throw new Error('Unable to decode cinematic geometry field.');
-  context.drawImage(image, 0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+  // Downsample before the synchronous readback. Drawing a full plate
+  // directly can make the first switch block on a large GPU-to-CPU copy.
+  let resized;
+  if (typeof createImageBitmap === 'function') {
+    try {
+      resized = await createImageBitmap(image, {
+        resizeWidth: FIELD_WIDTH, resizeHeight: FIELD_HEIGHT, resizeQuality: 'low',
+      });
+    } catch { /* Older engines can still draw the decoded source. */ }
+  }
+  try {
+    context.drawImage(resized || image, 0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+  } finally {
+    resized?.close();
+  }
   const data = context.getImageData(0, 0, FIELD_WIDTH, FIELD_HEIGHT).data;
+  let streamlines;
   const field = {
     filename,
     image,
     width: FIELD_WIDTH,
     height: FIELD_HEIGHT,
     data,
+    // Celestial tracers use their own focused paths. Only construct the
+    // full-scene paths if a consumer actually requests them.
+    get streamlines() {
+      return streamlines ??= buildStreamlines(field, hashString(filename));
+    },
   };
-  field.streamlines = buildStreamlines(field, hashString(filename));
   return Object.freeze(field);
 }
 

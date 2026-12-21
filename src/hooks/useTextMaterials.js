@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import { SCENE_BY_CHAPTER } from '../data/chapters.js';
 import { getSceneCoverProjection } from '../data/cinematicViewport.js';
 import { flushSync } from 'react-dom';
 import { TEXT_DISPLAY_SELECTOR } from '../data/textMaterials.js';
@@ -61,7 +62,12 @@ function freezeAppearance(source, clone) {
   originals.forEach((original, index) => {
     const copy = copies[index];
     const style = getComputedStyle(original);
-    for (const property of APPEARANCE_PROPERTIES) copy.style.setProperty(property, style.getPropertyValue(property), 'important');
+    // Parse the frozen declarations together, not one CSS mutation per property.
+    const declarations = APPEARANCE_PROPERTIES.map(property => {
+      const value = style.getPropertyValue(property);
+      return value ? `${property}:${value}!important;` : '';
+    });
+    copy.style.cssText += ';' + declarations.join('');
     if (freezePose && original !== source) {
       copy.style.setProperty('transform', style.transform, 'important');
       copy.style.setProperty('visibility', style.visibility, 'important');
@@ -147,6 +153,7 @@ export function useTextMaterials(ref) {
           releaseTextMask(layer, maskOwner);
           renderer?.releaseMask(mask);
           delete layer.dataset.liveContourRole;
+          layer.removeAttribute('data-contour-clear');
         }
         delete node.dataset.liveContourActive;
       }
@@ -160,6 +167,7 @@ export function useTextMaterials(ref) {
     const liveDeparture = node => localPhase === 'exiting' && node.closest('.chronicle-carousel');
     const surfaceKey = (node, rect) => [node.className, rect.left, rect.top, rect.width, rect.height].join(':');
     const snapshot = () => {
+      const live = [];
       layer = document.createElement('div');
       layer.className = 'text-contour-ghosts';
       layer.setAttribute('aria-hidden', 'true');
@@ -173,6 +181,10 @@ export function useTextMaterials(ref) {
         if (!bounds) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
+        const { width, height } = layoutBox(node);
+        if (transition.kind === 'theme' && rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight) {
+          live.push({ node, rect, width, height });
+        }
         const clone = node.cloneNode(true);
         freezeAppearance(node, clone);
         // A mask on the ghost layer would cut the glass off from the
@@ -194,7 +206,6 @@ export function useTextMaterials(ref) {
         // glass behind the outgoing letters, just as in the live chapter.
         if (node.dataset.contourVisual === 'backing') wrapper.style.zIndex = '-1';
         wrapper.style.clipPath = `inset(${bounds.top - rect.top}px ${rect.right - bounds.right}px ${rect.bottom - bounds.bottom}px ${bounds.left - rect.left}px)`;
-        const { width, height } = layoutBox(node);
         const overrides = { position: 'absolute', inset: '0 auto auto 0', margin: '0', 'box-sizing': 'border-box', width: `${width + .02}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', scale: 'none', translate: 'none', rotate: 'none', transform: `scale(${rect.width / width},${rect.height / height})`, 'transform-origin': '0 0', 'mask-image': 'none' };
         for (const [key, value] of Object.entries(overrides)) clone.style.setProperty(key, value, 'important');
         wrapper.append(clone); layer.append(wrapper);
@@ -203,6 +214,7 @@ export function useTextMaterials(ref) {
       if (glassLayer) document.body.append(glassLayer);
       document.body.append(layer);
       layer.style.maskImage = renderer.mask({ left: 0, top: 0, width: innerWidth, height: innerHeight }, 'outgoing');
+      return live;
     };
     const configure = state => {
       const width = window.innerWidth;
@@ -211,6 +223,7 @@ export function useTextMaterials(ref) {
       renderer.configure(state.geometryImage, projection, getTracerSceneField(state.fromTheme, state.sceneIndex), width, height, state.kind === 'theme');
     };
     const handoffLiveArtwork = state => {
+      const artwork = [];
       for (const node of root.querySelectorAll('[data-live-contour-art]')) {
         if (!node.getClientRects().length || !visible(node, root)) continue;
         const layers = [...node.children];
@@ -220,6 +233,9 @@ export function useTextMaterials(ref) {
         const rect = node.getBoundingClientRect();
         const { width, height } = layoutBox(outgoing);
         if (!width || !height || !rect.width || !rect.height) continue;
+        artwork.push({ node, outgoing, incoming, rect, width, height });
+      }
+      for (const { node, outgoing, incoming, rect, width, height } of artwork) {
         const masks = [];
         for (const [layer, role] of [[outgoing, 'outgoing'], [incoming, 'incoming']]) {
           const mask = renderer.mask(rect, role, rect.width / width, rect.height / height, 'live-art', true,
@@ -232,8 +248,10 @@ export function useTextMaterials(ref) {
         node.dataset.liveContourActive = 'true';
       }
     };
-    function applyLiveMask() {
-      const measurements = targets.filter(node => !savedMasks.has(node) && !node.closest('[data-chapter-text-mask]') && visible(node, root)
+    function applyLiveMask(snapshotMeasurements) {
+      // The theme swap uses the exact same boxes on both sides. Local
+      // content swaps can change layout and must measure their new nodes.
+      const measurements = snapshotMeasurements ?? targets.filter(node => !savedMasks.has(node) && !node.closest('[data-chapter-text-mask]') && visible(node, root)
         && withinScope(node, localScope)
         && !(transition.kind === 'chapter' && node.closest('.chapter-rail')))
         .map(node => ({ node, rect: node.getBoundingClientRect(), ...layoutBox(node) }));
@@ -273,20 +291,28 @@ export function useTextMaterials(ref) {
       }
       const progress = themeChange ? mistProgress : state.progress;
       renderer.draw(progress, 'default', themeChange ? Math.pow(progress, 1.13) : progress);
+      // Moving text and live artwork share the same layout snapshot.
+      const moving = [];
       for (const [node, tracked] of savedMasks) {
-        if (!tracked || !node.isConnected) continue;
-        const rect = node.getBoundingClientRect();
+        if (tracked && node.isConnected) moving.push({ node, tracked, rect: node.getBoundingClientRect() });
+      }
+      const artwork = [];
+      for (const [node, skin] of liveArtwork) {
+        if (skin.follows) artwork.push({ ...skin, rect: node.getBoundingClientRect() });
+      }
+      for (const { node, tracked, rect } of moving) {
         if (tracked.follows) renderer.followMask(tracked.mask, rect, tracked.width, tracked.height);
         const ghost = ghosts.get(node);
         if (ghost) setCachedInlineStyle(ghost.wrapper, 'translate', `${rect.left - ghost.rect.left}px ${rect.top - ghost.rect.top}px`);
       }
+      for (const { masks, rect, width, height } of artwork) {
+        for (const [, mask] of masks) renderer.followMask(mask, rect, width, height);
+      }
       if (liveArtwork.size) {
-        const moving = [...liveArtwork].filter(([, artwork]) => artwork.follows)
-          .map(([node, artwork]) => ({ ...artwork, rect: node.getBoundingClientRect() }));
-        for (const { masks, rect, width, height } of moving) {
-          for (const [, mask] of masks) renderer.followMask(mask, rect, width, height);
-        }
         renderer.draw(state.progress, 'live-art');
+        for (const { masks } of liveArtwork.values()) {
+          for (const [skin, mask] of masks) skin.toggleAttribute('data-contour-clear', renderer.isClear(mask));
+        }
       }
       root.dataset.textDissolving = state.kind;
     };
@@ -318,7 +344,10 @@ export function useTextMaterials(ref) {
         if (token !== state.token) {
           restore(); token = state.token; scan();
           renderer ??= createTextContourRenderer();
-          configure(state); snapshot(); applyLiveMask(); handoffLiveArtwork(state);
+          configure(state);
+          const measurements = snapshot();
+          applyLiveMask(measurements);
+          handoffLiveArtwork(state);
           beginTracerContourTransition(root, maskOwner, 'crossfade');
           maskTracerContourTransition(root, maskOwner, renderer);
         }
@@ -391,8 +420,7 @@ export function useTextMaterials(ref) {
       loading = true;
       const request = ++localRequest;
       const theme = [...root.classList].find(name => name.startsWith('theme-'))?.slice(6) || 'default';
-      const chapter = ['intro', 'cores', 'projects', 'education', 'professional', 'personal', 'contact'].indexOf(root.dataset.chapter);
-      const sceneIndex = [0, 1, 2, 3, 3, 4, 5][Math.max(0, chapter)];
+      const sceneIndex = SCENE_BY_CHAPTER[root.dataset.chapter] ?? 0;
       const complete = () => {
         restore(); localScope = null; localPhase = null; localChange = null; loading = false;
         transition = null;

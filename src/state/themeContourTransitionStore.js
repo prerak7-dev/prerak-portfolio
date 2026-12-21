@@ -2,6 +2,7 @@ import {
   shapePassageProgress,
   THEME_CONTOUR_TRANSITION_DURATION_MS,
 } from '../utils/cinematicTiming.js';
+import { decodeUploadBitmap } from '../utils/preloadAssets.js';
 
 // Apply the live theme while the dissolve is still in progress, not only at
 // the very end. Commit earlier so homepage CSS surface backgrounds are swapped
@@ -72,7 +73,24 @@ export function registerContourPaintingPreparer(prepare) {
 }
 
 export async function prepareContourPaintings(images) {
-  for (const prepare of paintingPreparers) await prepare(images);
+  // Share each transient decode across consumers, including relief maps.
+  // A resident texture never requests a bitmap.
+  const pending = new Map();
+  const bitmap = (image = images.toImage) => {
+    const url = image?.currentSrc || image?.src;
+    if (!pending.has(url)) pending.set(url, decodeUploadBitmap(url, image));
+    return pending.get(url);
+  };
+  try {
+    if (images.layerSource && !images.toImage) {
+      // Independent wallpaper and particle requests can start together.
+      await Promise.all([...paintingPreparers].map(prepare => prepare(images, bitmap)));
+    } else {
+      for (const prepare of paintingPreparers) await prepare(images, bitmap);
+    }
+  } finally {
+    for (const request of pending.values()) (await request)?.close();
+  }
 }
 
 export function startThemeContourTransition({

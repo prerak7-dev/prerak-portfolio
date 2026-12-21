@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { getCinematicAssets } from '../data/cinematicAssets.js';
+import { getSeason } from '../data/themeAppearance.js';
 import { createAssetPath } from '../security/contentSecurity.js';
+import { registerContourPaintingPreparer } from '../state/themeContourTransitionStore.js';
+import { loadWallpaperSource } from '../utils/preloadAssets.js';
 import { subscribeSpatialMotion } from '../state/spatialMotionStore.js';
 import { FRAME_INTERVAL_120_HZ, toggleCachedClass } from '../utils/motionPerformance.js';
 
@@ -198,10 +201,14 @@ function measureRefreshInterval(sampleCount = 24) {
   });
 }
 
-async function loadThemeTexture(loader, themeId) {
+async function loadThemeTexture(themeId) {
   const url = createAssetPath(import.meta.env.BASE_URL, getCinematicAssets(themeId).particles);
   try {
-    return configureTexture(await loader.loadAsync(url));
+    const image = await loadWallpaperSource(url);
+    if (!image) return createFallbackTexture();
+    const texture = configureTexture(new THREE.Texture(image));
+    if (image.close) texture.addEventListener('dispose', () => image.close());
+    return texture;
   } catch (error) {
     return createFallbackTexture();
   }
@@ -209,7 +216,7 @@ async function loadThemeTexture(loader, themeId) {
 
 function applyProfile(material, textures, themeId) {
   const profile = PARTICLE_PROFILES[themeId] || PARTICLE_PROFILES.default;
-  material.uniforms.uAtlas.value = textures[themeId] || textures.__fallback;
+  material.uniforms.uAtlas.value = textures[getSeason(themeId)] || textures.__fallback;
   material.uniforms.uBaseSize.value = profile.size;
   material.uniforms.uThemeMode.value = profile.mode;
   material.uniforms.uOpacity.value = profile.opacity;
@@ -251,7 +258,7 @@ export function SpatialWorld({ theme, atmospherePower, onReady }) {
     let geometry;
     let material;
     let textures = {};
-    let textureLoader;
+    let unregisterPreparer;
     let visibilityHandler;
     const texturePromises = new Map();
     const pointer = { x: 0, y: 0 };
@@ -277,12 +284,14 @@ export function SpatialWorld({ theme, atmospherePower, onReady }) {
       renderer.domElement.setAttribute('aria-hidden', 'true');
       mount.appendChild(renderer.domElement);
 
-      textureLoader = new THREE.TextureLoader();
       textures.__fallback = createFallbackTexture();
-      const ensureThemeTexture = (themeId) => {
+      // Day and night use the same seasonal sprite sheet, but retain
+      // independent lighting profiles.
+      const ensureThemeTexture = appearance => {
+        const themeId = getSeason(appearance);
         if (textures[themeId]) return Promise.resolve(textures[themeId]);
         if (texturePromises.has(themeId)) return texturePromises.get(themeId);
-        const pending = loadThemeTexture(textureLoader, themeId).then((texture) => {
+        const pending = loadThemeTexture(themeId).then((texture) => {
           texturePromises.delete(themeId);
           if (disposed) {
             texture.dispose();
@@ -296,6 +305,9 @@ export function SpatialWorld({ theme, atmospherePower, onReady }) {
         return pending;
       };
 
+      unregisterPreparer = registerContourPaintingPreparer(({ toTheme, layerSource }) => {
+        if (toTheme && layerSource && !disposed) return ensureThemeTexture(toTheme);
+      });
       await ensureThemeTexture(stateRef.current.theme);
       if (disposed) {
         Object.values(textures).forEach((texture) => texture.dispose());
@@ -471,7 +483,7 @@ export function SpatialWorld({ theme, atmospherePower, onReady }) {
         if (runtime.theme !== currentTheme) {
           currentTheme = runtime.theme;
           applyProfile(material, textures, currentTheme);
-          if (!textures[currentTheme]) {
+          if (!textures[getSeason(currentTheme)]) {
             const requestedTheme = currentTheme;
             ensureThemeTexture(requestedTheme).then(() => {
               if (!disposed && stateRef.current.theme === requestedTheme) {
@@ -519,6 +531,7 @@ export function SpatialWorld({ theme, atmospherePower, onReady }) {
     return () => {
       disposed = true;
       window.cancelAnimationFrame(frameId);
+      unregisterPreparer?.();
       resizeObserver?.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       if (resizeHandler) window.removeEventListener('resize', resizeHandler);

@@ -7,7 +7,7 @@ import { loadCinematicGeometryField } from '../utils/cinematicGeometryField.js';
 import { createTextContourRenderer } from '../utils/textContourRenderer.js';
 import { getBrushTarget, measureBrushLines } from '../utils/textBrushGeometry.js';
 
-const SCENE_INDEX = { intro: 0, cores: 1, projects: 2, professional: 3, education: 3, personal: 4, contact: 5 };
+import { SCENE_BY_CHAPTER as SCENE_INDEX } from '../data/chapters.js';
 const ENTRY_MS = 560;
 const EXIT_MS = 360;
 

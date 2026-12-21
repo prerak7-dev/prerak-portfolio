@@ -1,4 +1,5 @@
 import { usesPortraitArtwork } from './cinematicViewport.js';
+import { PAINTINGS, SCENE_BY_CHAPTER } from './chapters.js';
 import { LIVING_PIGMENT_ATLAS } from './livingPigmentArt.js';
 import { APPEARANCE_IDS, getSeason, hasPaintedScene, paintedAsset } from './themeAppearance.js';
 import { getWallpaperLayers } from './wallpaperLayers.js';
@@ -146,7 +147,9 @@ export function getCriticalPreloadManifest(theme, { compact = false, portrait = 
     ...responsiveGatewayFrames.map((filename, index) => (
       manifestItem(filename, false, index < 4 ? 'high' : 'auto')
     )),
-    ...Object.values(homeDepth ?? {}).map(filename => manifestItem(filename, true)),
+    // Warm compressed bytes only. The wallpaper renderer decodes its own
+    // flipped bitmaps; keeping DOM copies here doubles mobile memory use.
+    ...Object.values(homeDepth ?? {}).map(filename => manifestItem(filename)),
     manifestItem(assets.seasonalVines, false, 'high'),
     manifestItem(getResponsiveSceneAsset(assets, 'cores', compact), false, 'high'),
     manifestItem(assets.systems, false, 'high'),
@@ -197,15 +200,8 @@ export function getThemePreviewPreloadManifest(theme, { portrait = usesPortraitA
 
 export function getThemeTransitionPreloadManifest(theme, chapterId = 'intro', { compact = false, portrait = usesPortraitArtwork() } = {}) {
   const assets = getCinematicAssets(theme, { portrait });
-  const sceneKey = {
-    cores: 'cores',
-    projects: 'systems',
-    professional: 'chronology',
-    education: 'chronology',
-    personal: 'field',
-    contact: 'surface',
-  }[chapterId];
-  if (sceneKey) {
+  const sceneKey = PAINTINGS[SCENE_BY_CHAPTER[chapterId]];
+  if (sceneKey && sceneKey !== 'gateway') {
     return uniqueManifest([
       manifestItem(getResponsiveSceneAsset(assets, sceneKey, compact), true, 'high'),
       manifestItem(assets.seasonalVines, true, 'high'),
@@ -243,7 +239,7 @@ export function getCinematicSceneAsset(theme, sceneIndex, gatewayFrameIndex = 0,
   const assets = getCinematicAssets(theme, options);
   const safeSceneIndex = Math.min(5, Math.max(0, Math.round(sceneIndex || 0)));
   if (safeSceneIndex === 0) return getGatewayFrameAsset(theme, gatewayFrameIndex, options);
-  const sceneKey = ['cores', 'systems', 'chronology', 'field', 'surface'][safeSceneIndex - 1];
+  const sceneKey = PAINTINGS[safeSceneIndex];
   return getResponsiveSceneAsset(assets, sceneKey, Boolean(options.compact));
 }
 
@@ -260,5 +256,5 @@ export function getCinematicGeometryAsset(theme, sceneIndex, gatewayFrameIndex =
     ), GATEWAY_GEOMETRY_KEYFRAME_INDICES[0]);
     return geometry.gatewayFrames[nearestKeyframe];
   }
-  return geometry[['cores', 'systems', 'chronology', 'field', 'surface'][safeSceneIndex - 1]];
+  return geometry[PAINTINGS[safeSceneIndex]];
 }

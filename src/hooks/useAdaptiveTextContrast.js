@@ -5,7 +5,7 @@ import { chooseReadableInk, inkRgb, sampleInkField, stabilizeInkWash, washOpacit
 import { mergeBrushLines } from '../utils/textBrushGeometry.js';
 import { isPaintingReady } from '../utils/paintingReadiness.js';
 import { celestialMist } from '../styles/celestialMist.js';
-import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
+import { registerContourPaintingPreparer, subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
 
 const IMAGES = {
   intro: '.gateway-sequence-preloads img', cores: '.cores-plate img', projects: '.systems-plate img',
@@ -43,7 +43,13 @@ export function useAdaptiveTextContrast(ref) {
     let scrollingUntil = 0;
     let pendingTheme;
     const imageKey = image => image.currentSrc || image.src;
-    const fieldFor = image => {
+    const rememberField = (key, width, height) => {
+      const field = { width, height, pixels: context.getImageData(0, 0, width, height).data };
+      if (fields.size >= 6) fields.delete(fields.keys().next().value);
+      fields.set(key, field);
+      return field;
+    };
+    const fieldFor = (image, prepared) => {
       const key = imageKey(image);
       if (fields.has(key)) return fields.get(key);
       if (pendingFields.has(key)) return null;
@@ -51,15 +57,22 @@ export function useAdaptiveTextContrast(ref) {
       const scale = Math.min(1, 320 / Math.max(image.naturalWidth, image.naturalHeight));
       const width = Math.max(1, Math.round(image.naturalWidth * scale));
       const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      if (prepared) {
+        // GPU plates arrive bottom-up. Restore page coordinates before
+        // measuring ink contrast, outside the transition's first frame.
+        canvas.width = width; canvas.height = height;
+        context.setTransform(1, 0, 0, -1, 0, height);
+        context.drawImage(prepared, 0, 0, width, height);
+        return rememberField(key, width, height);
+      }
       pendingFields.add(key);
       // Let the browser resize the bitmap asynchronously before touching the 2D canvas.
       createImageBitmap(image, { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' }).then(bitmap => {
         if (disposed) { bitmap.close(); return; }
         canvas.width = width; canvas.height = height;
         context.drawImage(bitmap, 0, 0); bitmap.close();
-        const field = { width, height, pixels: context.getImageData(0, 0, width, height).data };
-        if (fields.size >= 6) fields.delete(fields.keys().next().value);
-        fields.set(key, field); schedule();
+        rememberField(key, width, height);
+        schedule();
       }).catch(() => { /* Authored ink remains usable if image readback is unavailable. */ })
         .finally(() => pendingFields.delete(key));
       return null;
@@ -192,6 +205,13 @@ export function useAdaptiveTextContrast(ref) {
     const schedule = () => {
       if (!disposed && !frame) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(refresh); });
     };
+    const unregisterPreparer = registerContourPaintingPreparer(async ({ toImage }, getBitmap) => {
+      if (!toImage || forced.matches || fields.has(imageKey(toImage))) return;
+      const bitmap = await getBitmap();
+      if (bitmap && !disposed) {
+        try { fieldFor(toImage, bitmap); } catch { /* Retry against the live image on entry. */ }
+      }
+    });
     const unsubscribe = subscribeThemeContourTransition(state => {
       if (state.active && state.kind === 'theme' && state.fromTheme !== 'boot' && state.toImage?.naturalWidth) {
         if (pendingTheme?.token === state.token) return;
@@ -226,7 +246,7 @@ export function useAdaptiveTextContrast(ref) {
     document.fonts.ready.then(schedule);
     schedule();
     return () => {
-      disposed = true; unsubscribe(); cancelAnimationFrame(frame); clearTimeout(settleTimer); observer.disconnect();
+      disposed = true; unregisterPreparer(); unsubscribe(); cancelAnimationFrame(frame); clearTimeout(settleTimer); observer.disconnect();
       root.removeEventListener('load', schedule, true);
       root.removeEventListener('scroll', settle, true);
       root.removeEventListener('contour-reading-refresh', schedule);

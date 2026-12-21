@@ -58,9 +58,9 @@ export const caseStudyStyles = `
   }
   .case-project-satellite:nth-child(2) .case-miniature { --mini-drift-delay: -2.4s; }
   .case-project-satellite:nth-child(3) .case-miniature { --mini-drift-delay: -4.9s; }
-  .satellite-globe-skin { position: absolute; inset: 0; visibility: hidden; }
+  .satellite-globe-skin { position: absolute; inset: 0; display: none; }
   [data-live-contour-art]:not([data-live-contour-active]) .satellite-globe-skin[data-current="true"],
-  .satellite-globe-skin[data-live-contour-role] { visibility: visible; }
+  .satellite-globe-skin[data-live-contour-role] { display: block; }
   .satellite-globe-skin[data-live-contour-role="incoming"] { z-index: 1; }
   .satellite-globe-skin > :is(canvas, img) {
     display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;

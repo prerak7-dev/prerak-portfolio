@@ -1,4 +1,4 @@
-const CHAPTER_PAINTINGS = [0, 1, 2, 3, 3, 4, 5];
+import { CHAPTER_SCENE_INDICES as CHAPTER_PAINTINGS } from '../data/chapters.js';
 
 export function limitPaintedScenePosition(requested, previous, available) {
   if (!available) return requested;

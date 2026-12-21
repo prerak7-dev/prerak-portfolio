@@ -16,9 +16,9 @@ import { railJourneyKeyframes } from '../utils/chapterRailLayout.js';
 import { getThemeContourTransition } from '../state/themeContourTransitionStore.js';
 import { CHAPTER_LEAD_MS, LORE_DURATION_MS, typeChapter } from '../utils/chapterTypewriter.js';
 import { COURIER_ARRIVAL_MS, COURIER_EXIT_MS } from '../utils/courierFlight.js';
+import { CHAPTER_SCENE_INDICES as SCENE_INDICES } from '../data/chapters.js';
 
 const COPY_SCOPE = '.archive-scene-stack, .lore-parchment, .lore-avatar-image';
-const SCENE_INDICES = [0, 1, 2, 3, 3, 4, 5];
 const sameShore = (from, to) => from !== to && SCENE_INDICES[from] === SCENE_INDICES[to];
 const homeChannel = node => node.closest('.intro-role-orbit, .intro-actions') ? 'role'
   : node.closest('.intro-manifesto, .intro-gate-entry') ? 'motto' : 'default';
@@ -104,7 +104,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       captions[index]?.removeAttribute('data-satellite-caption-hidden');
       captions[index]?.removeAttribute('data-satellite-entry-amount');
       captions[index]?.removeAttribute('data-chapter-text-mask');
-      captions[index]?.style.removeProperty('--core-caption-opacity');
+      if (copy.index === 1) captions[index]?.style.removeProperty('opacity');
     });
     if (homeEntry) root.dataset.meridianRise = copy.initial ? '0' : '1';
     const identity = homeEntry && copy.initial ? root.querySelector('.archive-identity') : null;
@@ -167,6 +167,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       if (flights.length) {
         const timing = chapterSatelliteTiming(elapsed, exiting, flightMs);
         let sharedCaptionDrawn = false;
+        const visibleCaptions = [];
         for (const [i, node] of captions.entries()) {
           if (!node) continue;
           const channel = coreCaptionFlight || interrupted ? `satellite-caption-${i}` : 'satellite-caption';
@@ -174,15 +175,21 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
             : interrupted ? startCaptions[i] * (1 - timing.captions) : timing.captions;
           const captionVisible = exiting ? timing.captions < 1 && startCaptions[i] > 0 : captionProgress > 0;
           node.toggleAttribute('data-satellite-caption-hidden', !captionVisible);
-          if (!exiting) node.dataset.satelliteEntryAmount = captionProgress.toFixed(3);
-          if (copy.index === 1) node.style.setProperty('--core-caption-opacity',
-            (coreCaptionFlight || interrupted ? captionProgress : 1 - timing.captions).toFixed(3));
-          if (!captionVisible) continue;
+          const amount = captionProgress.toFixed(3);
+          if (!exiting && node.dataset.satelliteEntryAmount !== amount) node.dataset.satelliteEntryAmount = amount;
+          if (copy.index === 1) node.style.opacity = coreCaptionFlight || interrupted ? amount : (1 - timing.captions).toFixed(3);
+          if (captionVisible) visibleCaptions.push({ node, channel, captionProgress });
+        }
+        // Read all moving boxes before changing the SVG masks.
+        for (const caption of visibleCaptions) {
+          const { node } = caption;
+          caption.rect = node.getBoundingClientRect();
+          caption.width = node.offsetWidth || node.clientWidth || caption.rect.width;
+          caption.height = node.offsetHeight || node.clientHeight || caption.rect.height;
+        }
+        for (const { node, channel, captionProgress, rect, width, height } of visibleCaptions) {
           if (channel !== 'satellite-caption' || !sharedCaptionDrawn) renderer.draw(captionProgress, channel);
           sharedCaptionDrawn = true;
-          const rect = node.getBoundingClientRect();
-          const width = node.offsetWidth || node.clientWidth || rect.width;
-          const height = node.offsetHeight || node.clientHeight || rect.height;
           if (!width || !height) continue;
           if (!saved.has(node)) {
             const mask = renderer.mask(rect, captionDirection, rect.width / width, rect.height / height, channel, true, Math.max(4, contourOverhang(node)));
@@ -237,7 +244,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       if (exiting) targets.push(...root.querySelectorAll('.archive-scene.active .archive-chapter-title:not(.ecliptic-title)'));
       if (role) targets.push(role);
       if (identity) targets.push(identity);
-      for (const node of targets) {
+      const measurements = [];
+      for (const node of new Set(targets)) {
         if ((!copy.initial && !node.closest(COPY_SCOPE)) || saved.has(node)) continue;
         if (node.closest('.chronicle-passage[aria-hidden="true"]')) continue;
         if (node.closest('[data-chapter-flight-label]')) continue;
@@ -246,9 +254,11 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         if (homeEntry && node.matches('.intro-role-orbit')) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
+        measurements.push({ node, rect, sx: rect.width / (node.offsetWidth || rect.width),
+          sy: rect.height / (node.offsetHeight || rect.height) });
+      }
+      for (const { node, rect, sx, sy } of measurements) {
         node.dataset.chapterTextMask = 'true';
-        const sx = rect.width / (node.offsetWidth || rect.width);
-        const sy = rect.height / (node.offsetHeight || rect.height);
         const homeFace = homeEntry || homeDeparture ? homeChannel(node) : 'default';
         const retreating = homeDeparture && homeFace !== 'default';
         // Mask each face on the same clock. Masking their common ancestor

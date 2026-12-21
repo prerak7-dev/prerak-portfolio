@@ -67,7 +67,7 @@ export const hobbiesStyles = `
     --tilt: -2deg; --slide: 0%; --zoom: 1;
     position: absolute; left: 50%; top: 48%; width: min(49cqw, 93cqh, 420px);
     aspect-ratio: 1.06; box-sizing: border-box; display: grid;
-    grid-template-rows: minmax(0, 1fr) max(50px, 20%); padding: clamp(6px, 1.4cqw, 13px) clamp(6px, 1.4cqw, 13px) 0;
+    grid-template-rows: minmax(0, 1fr) auto; padding: clamp(6px, 1.4cqw, 13px) clamp(6px, 1.4cqw, 13px) 0;
     border: 1px solid color-mix(in srgb, var(--chronicle-accent) 72%, var(--paper));
     border-radius: 1px; color: var(--chronicle-ink);
     background: url('${import.meta.env.BASE_URL}cinematic/ui/watercolor-paper-fiber-overlay-v1.webp') center/370px var(--paper);
@@ -91,8 +91,10 @@ export const hobbiesStyles = `
   .hobby-print[data-side="0"] .hobby-image svg { opacity: 1; }
   .hobby-fan .hobby-stack .hobby-print .hobby-caption {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    text-align: left; font: 400 var(--caption-size, 24px)/1.1 'Eutemia', Georgia, serif !important;
-    font-synthesis: none; text-wrap: balance;
+    text-align: left; font: 400 var(--caption-size, 24px)/1.22 'Eutemia', Georgia, serif !important;
+    font-synthesis: none; text-wrap: balance; overflow: visible;
+    min-height: clamp(48px, 10cqw, 80px); box-sizing: border-box;
+    padding-block: .4em .5em;
     transition: opacity 280ms ease 200ms;
   }
   .hobby-fan .hobby-stack .hobby-print:not([data-side="0"]) .hobby-caption { opacity: 0; transition-delay: 0s; }
@@ -107,7 +109,7 @@ export const hobbiesStyles = `
   }
   .hobby-viewer figure { margin: 0; touch-action: pinch-zoom; }
   .hobby-viewer figure img { width: min(90vw, 80dvh * 1.34, 720px); max-height: 80dvh; }
-  .hobby-viewer figcaption { padding-top: 12px; color: white; text-align: center; font: 400 26px/1.2 'Eutemia', Georgia, serif; }
+  .hobby-viewer figcaption { padding-top: max(12px, .5em); overflow: visible; color: white; text-align: center; font: 400 26px/1.2 'Eutemia', Georgia, serif; }
   @media (hover: hover) and (pointer: fine) {
     .hobby-fan .hobby-stack .hobby-print[data-side="0"]:hover { --tilt: 0deg; --zoom: 1.025; }
     .hobby-fan .hobby-stack .hobby-print:not([data-side="0"]):hover { --zoom: .85; filter: none; }
