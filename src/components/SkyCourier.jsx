@@ -12,14 +12,17 @@ export function SkyCourier() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let frame, start;
+    let frame, previous;
+    let elapsed = 0;
     const draw = now => {
-      start ??= now;
-      drawCourier(ctx, illustration, reduced.matches ? .32 : (now - start) / 1000);
+      if (previous !== undefined) elapsed += Math.min(now - previous, 64) / 1000;
+      previous = now;
+      drawCourier(ctx, illustration, reduced.matches ? 0 : elapsed);
       if (!reduced.matches) frame = requestAnimationFrame(draw);
     };
     const refresh = () => {
       cancelAnimationFrame(frame);
+      previous = undefined;
       if (illustration.naturalWidth && !document.hidden) draw(performance.now());
     };
     illustration.addEventListener('load', refresh);

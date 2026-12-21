@@ -395,6 +395,13 @@ export const spatialStyles = `
 
   .environment-plate.is-motion-active { will-change: opacity, transform; }
 
+  /* Keep the native plates measurable for projection and immediately
+     available on context loss, without rasterizing a second full scene. */
+  .cinematic-environment[data-full-painting] .gateway-sequence-preloads img,
+  .cinematic-environment[data-full-painting] .environment-plate:not(.seasonal-vines-plate) .environment-living-layer > img {
+    visibility: hidden;
+  }
+
   .environment-plate img {
     width: 100%;
     height: 100%;

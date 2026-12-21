@@ -1,7 +1,5 @@
 import shoreArt from '../assets/contact/shore.webp';
 import shoreGlow from '../assets/contact/light.webp';
-import { COURIER_ARRIVAL_MS, COURIER_EXIT_MS } from '../utils/courierFlight.js';
-import { CHAPTER_LEAD_MS } from '../utils/chapterTypewriter.js';
 import { PORTRAIT_ARTWORK_QUERY } from '../data/cinematicViewport.js';
 
 export const contactStyles = `
@@ -80,7 +78,7 @@ export const contactStyles = `
   }
   .courier-flight {
     position: absolute; inset: 0; pointer-events: none;
-    transform: translate3d(var(--flight-x, 0vw), 0, 0);
+    transform-origin: 66% 50%;
   }
   .courier-glide {
     position: absolute; width: 140%; height: auto; top: 50%; left: -20%;
@@ -88,25 +86,8 @@ export const contactStyles = `
   }
   @media (prefers-reduced-motion: no-preference) {
     .archive-viewport[data-chapter-copy-phase="entering"]:not([data-chapter-copy-ready]) .courier-flight {
-      --flight-x: -66vw;
+      transform: translateX(-66vw);
     }
-    .archive-viewport[data-chapter-copy-phase="entering"][data-chapter-copy-ready] .courier-glide {
-      animation: courierApproach ${COURIER_ARRIVAL_MS}ms ease-in-out ${CHAPTER_LEAD_MS}ms backwards;
-    }
-    .archive-viewport[data-chapter-copy-phase="exiting"] .courier-glide {
-      animation: courierDeparture ${COURIER_EXIT_MS}ms ease-in forwards;
-    }
-  }
-  @keyframes courierApproach {
-    0% { transform: translateY(20%) scale(.7) rotate(-11deg); }
-    45% { transform: translateY(-10%) scale(.91) rotate(-4deg); }
-    75% { transform: translateY(3%) rotate(4deg); }
-    100% { transform: none; }
-  }
-  @keyframes courierDeparture {
-    0% { transform: none; }
-    30% { transform: translateY(5%) rotate(-4deg); }
-    100% { transform: translateY(-12dvh) scale(.73) rotate(-12deg); }
   }
   @keyframes shoreGlint {
     0%,100% { opacity: .78; transform: scale(.86) rotate(-6deg); }
@@ -135,7 +116,7 @@ export const contactStyles = `
   }
   .shore-reader .artifact-caption { left: auto; right: 91%; top: 32%; }
   .shore-beacon .artifact-caption { top: 86%; left: max(98%, calc(40px - var(--beacon-x))); }
-  .shore-courier .artifact-caption { top: 100%; left: 61%; }
+  .shore-courier .artifact-caption { top: 140%; left: 61%; }
   .shore-courier .artifact-title { font-size: 22px !important; }
   @media (max-width: 1150px), (max-height: 730px) {
     .artifact-caption .artifact-title { font-size: 22px !important; }
@@ -152,7 +133,7 @@ export const contactStyles = `
   @media (orientation: portrait) {
     .shore-star { top: 40%; left: 62%; }
     .shore-courier { width: clamp(86px, 25dvw, 148px); left: 30%; top: clamp(58%, var(--flight-height), 62%); }
-    .shore-courier .artifact-caption { top: 105%; left: 72%; }
+    .shore-courier .artifact-caption { top: 136%; left: 72%; }
     .shore-courier .artifact-title { font-size: 17px !important; }
     .shore-reader { --step: clamp(72px, 12dvh, 136px); }
     .shore-reader .artifact-caption { top: -14%; right: 30%; transform: translate(25%, -50%); }

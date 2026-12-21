@@ -265,7 +265,7 @@ const FRAGMENT_SHADER = `
       outgoingPoint, uProjection.zw, uOutgoingSeal, uSealAngles.x, 0., uOutgoingLayers, uOutgoingTerrain, uOutgoingPaperDelta, uOutgoingWallpaperMoon,
       uOutgoingEclipseDaylight, uOutgoingEclipseRise, uOutgoingCaseOrigin, uOutgoingCaseDestination, uOutgoingCaseLight, uOutgoingCaseFocus, outgoingActorCoverage);
     if (uActorIdle > .5) {
-      float coverage = smoothstep(0., .02, outgoingActorCoverage);
+      float coverage = uActorIdle > 1.5 ? 1. : smoothstep(0., .02, outgoingActorCoverage);
       if (coverage < .00001) discard;
       gl_FragColor = vec4(sceneColor.rgb, sceneColor.a * sceneCoverage * coverage);
       #include <colorspace_fragment>
@@ -594,22 +594,29 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       canvas.dataset.geometryTextures = String(geometryTextures.size);
     };
 
-    // Small masks can share a frame. Yield between large paintings, never
-    // between cache hits. initTexture is a no-op for a resident texture.
+    // Plates and relief maps arrive independently. Share a frame budget
+    // across both queues so their first uploads cannot pile up in one frame.
+    let uploadTick = -1, uploadMs = 0;
     const uploadTextures = async (textures, bitmaps) => {
-      let start = performance.now();
       for (const texture of textures) {
         if (disposed) return;
-        if (performance.now() - start >= 2) {
+        const tick = document.timeline.currentTime;
+        if (tick !== uploadTick) { uploadTick = tick; uploadMs = 0; }
+        while (uploadMs >= 2) {
           await new Promise(resolve => requestAnimationFrame(resolve));
           if (disposed) return;
-          start = performance.now();
+          if (uploadTick === null || uploadTick !== document.timeline.currentTime) {
+            uploadTick = document.timeline.currentTime;
+            uploadMs = 0;
+          }
         }
+        const start = performance.now();
         uploadPainting(renderer, texture, bitmaps?.get(texture));
+        uploadMs += performance.now() - start;
       }
     };
     const unregisterPreparer = className.includes('boot-contour-dissolve') ? () => {}
-      : registerContourPaintingPreparer(async ({ fromImage, toImage, geometryImage, layerSource }, getBitmap) => {
+      : registerContourPaintingPreparer(async ({ fromImage, toImage, geometryImage, layerSource, fromTheme, toTheme }, getBitmap) => {
         if (layerSource) {
           const entry = getWallpaperLayers(layerSource);
           if (entry && (!reducedMotion || entry.lake)) await prepareWallpaperLayers(entry);
@@ -634,9 +641,10 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
           const entry = getWallpaperLayers(image.currentSrc || image.src);
           if (!entry || (reducedMotion && !entry.lake)) continue;
           const pending = prepareWallpaperLayers(entry);
-          // Delta plates can join during the dissolve. Never wait for them
-          // before starting a chapter, or expose a partially uploaded plate.
-          if (entry.delta && !entry.lake && !wallpaperTextures.has(entry)) continue;
+          // Chapter navigation can stream distant relief. For a palette swap
+          // both faces share the same silhouette from the very first frame.
+          if (entry.delta && !entry.lake && !wallpaperTextures.has(entry)
+            && (!fromTheme || fromTheme === toTheme)) continue;
           required.push(Promise.resolve(pending).then(layers => {
             if (layers && image === toImage && image !== fromImage) layers.readyAt = -Infinity;
           }));
@@ -736,7 +744,14 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       }
     };
 
+    const stage = canvas.parentElement;
+    const presentPainting = full => {
+      if (!isBootCanvas) stage.toggleAttribute('data-full-painting', full && !renderer.getContext().isContextLost());
+    };
+    const restorePlate = () => presentPainting(false);
+    canvas.addEventListener('webglcontextlost', restorePlate);
     const clear = (reason = 'idle') => {
+      restorePlate();
       if (gateEntry || eclipseCopy) syncHomeWallpaper(0);
       syncCoreWallpaper(0);
       syncJourney(0);
@@ -916,7 +931,13 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       }
       const projection = readSceneImageProjection(image, fallbackProjection, width);
       const texture = getSceneTexture(image);
-      material.uniforms.uActorIdle.value = 1;
+      // The moving subjects already sample the full registered painting.
+      // Keep the native base when it can show finer detail than the canvas.
+      const full = !isBootCanvas && image.src.includes('/painted-v1/')
+        && renderedPixelRatio >= Math.min(window.devicePixelRatio || 1, image.naturalWidth / projection.width)
+        && projection.left <= 0 && projection.top <= 0
+        && projection.width + projection.left >= width && projection.height + projection.top >= height;
+      material.uniforms.uActorIdle.value = full ? 2 : 1;
       material.uniforms.uScene.value = texture;
       material.uniforms.uIncomingScene.value = texture;
       material.uniforms.uGeometry.value = texture;
@@ -938,6 +959,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       else syncChronicleWallpaper();
       canvas.style.visibility = 'visible';
       renderer.render(scene, camera);
+      presentPainting(full);
       trimTextures();
       canvas.dataset.sealState = 'idle';
       canvas.dataset.actorDrawCalls = String(renderer.info.render.calls);
@@ -1305,6 +1327,7 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
       canvas.dataset.sealState = 'rendering';
 
       renderer.render(scene, camera);
+      presentPainting(envelope === 1 && !isBootCanvas);
       trimTextures();
       canvas.dataset.sealRendering = 'background-dissolve';
       canvas.dataset.dissolveSource = sealPreviewActive ? 'seal' : themeTransitionActive ? themeTransition.kind : 'scroll';
@@ -1390,6 +1413,8 @@ export const CinematicContourDissolve = memo(function CinematicContourDissolve({
 
     return () => {
       disposed = true;
+      canvas.removeEventListener('webglcontextlost', restorePlate);
+      restorePlate();
       actorAnimation?.dispose();
       wallpaper?.dispose();
       if (gateEntry || eclipseCopy) syncHomeWallpaper(0);

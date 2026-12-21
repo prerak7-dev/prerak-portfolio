@@ -462,7 +462,7 @@ export default function App() {
       ? resolveAsset(nextThemeAssets.seasonalVines)
       : null;
 
-    prepareContourPaintings({ layerSource: resolveAsset(toSceneFilename), toTheme: nextTheme }).catch(() => {});
+    prepareContourPaintings({ layerSource: resolveAsset(toSceneFilename), fromTheme: theme, toTheme: nextTheme }).catch(() => {});
     Promise.all([
       preloadImageUrl(resolveAsset(fromSceneFilename), 'high'),
       preloadImageUrl(resolveAsset(toSceneFilename), 'high'),
@@ -499,7 +499,6 @@ export default function App() {
       } else {
         await prepareContourPaintings({ fromImage, toImage, geometryImage, fromTheme: theme, toTheme: nextTheme, sceneIndex, targetSceneIndex: sceneIndex });
         if (themeRequestRef.current !== requestId) return;
-        document.documentElement.classList.add('theme-contour-transition-active');
         startThemeContourTransition({
           fromTheme: theme,
           toTheme: nextTheme,
@@ -523,6 +522,7 @@ export default function App() {
             releaseTransition();
           },
         });
+        document.documentElement.classList.add('theme-contour-transition-active');
       }
     }).catch(() => {
       if (themeRequestRef.current !== requestId) return;

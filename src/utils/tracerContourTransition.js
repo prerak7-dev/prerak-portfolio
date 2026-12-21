@@ -15,6 +15,8 @@ export function beginTracerContourTransition(root, owner, phase) {
       if (canvas.classList?.contains('ink-fireworks-field') && canvas.style.visibility === 'hidden') continue;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) continue;
+      const sx = rect.width / (canvas.offsetWidth || rect.width);
+      const sy = rect.height / (canvas.offsetHeight || rect.height);
       const ghost = canvas.cloneNode(false);
       ghost.removeAttribute('id');
       ghost.dataset.tracerOutgoing = 'true';
@@ -22,9 +24,9 @@ export function beginTracerContourTransition(root, owner, phase) {
       const context = ghost.getContext('2d');
       if (!context) continue;
       context.drawImage(canvas, 0, 0);
-      canvas.before(ghost);
-      transition.layers.push({ canvas, ghost });
+      transition.layers.push({ canvas, ghost, initial: { rect, sx, sy } });
     }
+    for (const { canvas, ghost } of transition.layers) canvas.before(ghost);
     transitions.set(root, transition);
   }
   transition.owner = owner;
@@ -39,12 +41,15 @@ export function beginTracerContourTransition(root, owner, phase) {
 export function maskTracerContourTransition(root, owner, renderer) {
   const transition = transitions.get(root);
   if (!transition || transition.owner !== owner) return;
-  for (const { canvas, ghost } of transition.layers) {
+  for (const layer of transition.layers) {
+    const { canvas, ghost } = layer;
     if (!canvas.isConnected) continue;
-    const rect = canvas.getBoundingClientRect();
+    const initial = transition.phase === 'crossfade' ? layer.initial : null;
+    layer.initial = null;
+    const rect = initial?.rect ?? canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) continue;
-    const sx = rect.width / (canvas.offsetWidth || rect.width);
-    const sy = rect.height / (canvas.offsetHeight || rect.height);
+    const sx = initial?.sx ?? rect.width / (canvas.offsetWidth || rect.width);
+    const sy = initial?.sy ?? rect.height / (canvas.offsetHeight || rect.height);
     if (transition.phase === 'incoming' || transition.phase === 'crossfade') {
       claimTextMask(canvas, transition.maskOwner, renderer.mask(rect, 'incoming', sx, sy));
     }

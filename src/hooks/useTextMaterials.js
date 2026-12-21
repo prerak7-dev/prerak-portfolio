@@ -6,7 +6,7 @@ import { TEXT_DISPLAY_SELECTOR } from '../data/textMaterials.js';
 import { contourOverhang, findTextTargets } from '../utils/textTargets.js';
 import { claimTextMask, releaseTextMask } from '../utils/textMaskOwnership.js';
 import { getTracerSceneField } from '../data/tracerSceneFields.js';
-import { subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
+import { registerContourPaintingPreparer, subscribeThemeContourTransition } from '../state/themeContourTransitionStore.js';
 import { readSceneImageProjection } from '../utils/cinematicGeometryRenderer.js';
 import { createTextContourRenderer } from '../utils/textContourRenderer.js';
 import { getCinematicGeometryAsset } from '../data/cinematicAssets.js';
@@ -166,6 +166,43 @@ export function useTextMaterials(ref) {
     // moving glass, copy and controls together instead of freezing them.
     const liveDeparture = node => localPhase === 'exiting' && node.closest('.chronicle-carousel');
     const surfaceKey = (node, rect) => [node.className, rect.left, rect.top, rect.width, rect.height].join(':');
+    // Freeze stable text in small slices while the destination is decoding.
+    // Geometry, animated poses and hover state are always sampled at handoff.
+    let copyFrame = 0;
+    let copies = new WeakMap();
+    const resetCopies = () => {
+      cancelAnimationFrame(copyFrame);
+      copies = new WeakMap();
+    };
+    const copyText = node => {
+      const copy = node.cloneNode(true);
+      freezeAppearance(node, copy);
+      return copy;
+    };
+    const fingerprint = node => {
+      if (node.matches(':hover, :focus-within, [data-contour-freeze-pose], [data-contour-visual]')) return null;
+      const style = getComputedStyle(node);
+      return [node.outerHTML, style.color, style.webkitTextFillColor, style.fontSize, style.opacity].join('|');
+    };
+    const unregisterCopies = registerContourPaintingPreparer(({ layerSource, fromTheme, toTheme }) => {
+      if (!layerSource || !fromTheme || fromTheme === toTheme || reduced.matches || localPhase) return;
+      resetCopies();
+      const candidates = targets;
+      let i = 0;
+      const prepare = () => {
+        if (disposed || transition?.active || localPhase) return;
+        const end = performance.now() + 3;
+        while (i < candidates.length) {
+          const node = candidates[i++];
+          if (!node.isConnected || node.closest('.archive-scene[aria-hidden="true"]')) continue;
+          const key = fingerprint(node);
+          if (key && visible(node, root)) copies.set(node, { key, clone: copyText(node) });
+          if (performance.now() >= end) break;
+        }
+        if (i < candidates.length) copyFrame = requestAnimationFrame(prepare);
+      };
+      copyFrame = requestAnimationFrame(prepare);
+    });
     const snapshot = () => {
       const live = [];
       layer = document.createElement('div');
@@ -185,8 +222,8 @@ export function useTextMaterials(ref) {
         if (transition.kind === 'theme' && rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight) {
           live.push({ node, rect, width, height });
         }
-        const clone = node.cloneNode(true);
-        freezeAppearance(node, clone);
+        const cached = transition.kind === 'theme' && copies.get(node);
+        const clone = cached && cached.key === fingerprint(node) ? cached.clone : copyText(node);
         // A mask on the ghost layer would cut the glass off from the
         // backdrop it blurs. Mask the frozen surface itself during a theme swap.
         if (node.dataset.contourVisual === 'glass') {
@@ -211,6 +248,10 @@ export function useTextMaterials(ref) {
         wrapper.append(clone); layer.append(wrapper);
         ghosts.set(node, { wrapper, clone, rect });
       }
+      if (transition.kind === 'theme') {
+        resetCopies();
+        beginTracerContourTransition(root, maskOwner, 'crossfade');
+      }
       if (glassLayer) document.body.append(glassLayer);
       document.body.append(layer);
       layer.style.maskImage = renderer.mask({ left: 0, top: 0, width: innerWidth, height: innerHeight }, 'outgoing');
@@ -222,7 +263,7 @@ export function useTextMaterials(ref) {
       const projection = readSceneImageProjection(root.querySelector(SCENE_IMAGES[state.sceneIndex]), getSceneCoverProjection(width, height), width);
       renderer.configure(state.geometryImage, projection, getTracerSceneField(state.fromTheme, state.sceneIndex), width, height, state.kind === 'theme');
     };
-    const handoffLiveArtwork = state => {
+    const measureLiveArtwork = state => {
       const artwork = [];
       for (const node of root.querySelectorAll('[data-live-contour-art]')) {
         if (!node.getClientRects().length || !visible(node, root)) continue;
@@ -235,6 +276,9 @@ export function useTextMaterials(ref) {
         if (!width || !height || !rect.width || !rect.height) continue;
         artwork.push({ node, outgoing, incoming, rect, width, height });
       }
+      return artwork;
+    };
+    const handoffLiveArtwork = artwork => {
       for (const { node, outgoing, incoming, rect, width, height } of artwork) {
         const masks = [];
         for (const [layer, role] of [[outgoing, 'outgoing'], [incoming, 'incoming']]) {
@@ -279,7 +323,7 @@ export function useTextMaterials(ref) {
         claimTextMask(node, maskOwner, mask);
       }
     }
-    const paint = state => {
+    const paint = (state, firstFrame = false) => {
       const themeChange = state.kind === 'theme';
       if (themeChange) {
         // Do not uncover live text with old adaptive colors. Both faces share
@@ -294,11 +338,11 @@ export function useTextMaterials(ref) {
       // Moving text and live artwork share the same layout snapshot.
       const moving = [];
       for (const [node, tracked] of savedMasks) {
-        if (tracked && node.isConnected) moving.push({ node, tracked, rect: node.getBoundingClientRect() });
+        if (!firstFrame && tracked && node.isConnected) moving.push({ node, tracked, rect: node.getBoundingClientRect() });
       }
       const artwork = [];
       for (const [node, skin] of liveArtwork) {
-        if (skin.follows) artwork.push({ ...skin, rect: node.getBoundingClientRect() });
+        if (!firstFrame && skin.follows) artwork.push({ ...skin, rect: node.getBoundingClientRect() });
       }
       for (const { node, tracked, rect } of moving) {
         if (tracked.follows) renderer.followMask(tracked.mask, rect, tracked.width, tracked.height);
@@ -345,13 +389,13 @@ export function useTextMaterials(ref) {
           restore(); token = state.token; scan();
           renderer ??= createTextContourRenderer();
           configure(state);
+          const artwork = measureLiveArtwork(state);
           const measurements = snapshot();
           applyLiveMask(measurements);
-          handoffLiveArtwork(state);
-          beginTracerContourTransition(root, maskOwner, 'crossfade');
+          handoffLiveArtwork(artwork);
           maskTracerContourTransition(root, maskOwner, renderer);
-        }
-        paint(state);
+          paint(state, true);
+        } else paint(state);
       } catch {
         // WebGL/readback failure must never leave invisible or unusable text.
         failedToken = state.token;
@@ -493,6 +537,7 @@ export function useTextMaterials(ref) {
       try { if (!disposed && !reduced.matches) renderer ??= createTextContourRenderer(); } catch { /* The live DOM is the fallback. */ }
     }, 100);
     const resize = () => {
+      resetCopies();
       if (transition?.active && (layer || localPhase)) {
         failedToken = transition.token;
         localRequest++; cancelAnimationFrame(localFrame); localScope = null;
@@ -510,6 +555,7 @@ export function useTextMaterials(ref) {
     window.addEventListener('resize', resize);
     reduced.addEventListener('change', preference);
     return () => {
+      unregisterCopies(); resetCopies();
       disposed = true; observer.disconnect(); appearanceObserver.disconnect(); unsubscribe(); cancelAnimationFrame(scanFrame);
       localRequest++; cancelAnimationFrame(localFrame); clearTimeout(warmup);
       localChange?.complete?.(); pendingChanges.forEach(change => change.complete?.()); pendingChanges.clear();

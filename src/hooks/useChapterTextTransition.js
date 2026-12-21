@@ -15,7 +15,7 @@ import { chapterSatelliteDuration, chapterSatelliteTiming, coresCaptionEntry, cr
 import { railJourneyKeyframes } from '../utils/chapterRailLayout.js';
 import { getThemeContourTransition } from '../state/themeContourTransitionStore.js';
 import { CHAPTER_LEAD_MS, LORE_DURATION_MS, typeChapter } from '../utils/chapterTypewriter.js';
-import { COURIER_ARRIVAL_MS, COURIER_EXIT_MS } from '../utils/courierFlight.js';
+import { COURIER_ARRIVAL_MS, COURIER_EXIT_MS, courierJourney } from '../utils/courierFlight.js';
 import { CHAPTER_SCENE_INDICES as SCENE_INDICES } from '../data/chapters.js';
 
 const COPY_SCOPE = '.archive-scene-stack, .lore-parchment, .lore-avatar-image';
@@ -75,7 +75,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     const coreCaptionFlight = copy.index === 1 && !exiting;
     const reading = root.querySelector('.archive-scene[aria-hidden="false"] .chronicle-reading:not([hidden])');
     const courier = copy.index === 6 ? root.querySelector('.courier-flight') : null;
-    const departureX = parseFloat(courier?.style.getPropertyValue('--flight-x')) || 0;
+    const fly = courier && courierJourney(courier, exiting);
     const duration = courier ? (exiting ? COURIER_EXIT_MS : COURIER_ARRIVAL_MS)
       : satellites.length ? chapterSatelliteDuration(exiting, flightMs, coreCaptionFlight ? captions.length : 0)
       : exiting ? 650 : homeEntry ? homeTextChoreography(0, copy.initial).duration : TEXT_ENTRY_MS;
@@ -138,7 +138,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         delete root.dataset.chapterCopyReady;
         setCopy({ index: latest.current.activeIndex, phase: 'entering', initial: false, crossing: copy.crossing });
       } else {
-        courier?.style.removeProperty('--flight-x');
+        courier?.style.removeProperty('transform');
         resetSatellites();
         revealStagedNodes();
         if (homeEntry) {
@@ -156,8 +156,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       // Clear the far edge before the chapter unmounts, even on slow frames.
       if (courier) {
         const t = Math.max(0, Math.min(1, elapsed / (duration * (exiting ? .88 : 1))));
-        const x = exiting ? departureX + (96 - departureX) * t * (.32 + .68 * t) : -66 * (1 - t) ** 2;
-        courier.style.setProperty('--flight-x', `${x}vw`);
+        fly(t);
       }
       renderer.draw(progress);
       if (!exiting) renderer.draw(Math.min(1, (elapsed + lead) / 520), 'guide');
