@@ -34,9 +34,9 @@ test('the courier samples each part inside its own row of the atlas', () => {
     save() { depth++; }, restore() { depth--; },
     clearRect() {}, translate() {}, scale() {}, rotate() {}, transform() {},
     drawImage(_, x, y, w, h) {
-      assert.ok(x >= 0 && x + w <= 1774);
-      if (y === 0) { assert.ok(h <= 382); wings++; }
-      else { assert.ok(y >= 382 && y + h <= 887); body++; }
+      assert.ok(x >= 0 && x + w <= 624);
+      if (y === 0) { assert.ok(h <= 280); wings++; }
+      else { assert.ok(y >= 280 && y + h <= 560); body++; }
     },
   };
   drawCourier(context, {}, 1.3);

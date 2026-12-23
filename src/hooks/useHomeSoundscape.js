@@ -64,8 +64,9 @@ export function useChapterSound(ref, chapter, theme, portrait, play) {
         const moon = educationMoon(innerWidth, innerHeight, theme, portrait, projection);
         if (Math.hypot(x - moon.x, y - moon.y) < moon.radius) return cue('gratitude', moon.x);
       }
-      return cue(paintedHarmony(scene, portrait,
-        (x - projection.left) / projection.width, (y - projection.top) / projection.height), x);
+      const painted = paintedHarmony(scene, portrait,
+        (x - projection.left) / projection.width, (y - projection.top) / projection.height);
+      return cue(scene === 3 && painted === 'knowledge' ? 'vault' : painted, x);
     };
     const move = event => { if (event.pointerType !== 'touch') sample(event); };
     const down = event => {
@@ -107,7 +108,7 @@ export function useChapterSound(ref, chapter, theme, portrait, play) {
   }, [ref, chapter, theme, portrait, play]);
 }
 
-export function useHomeSoundscape(ref, portrait) {
+export function useHomeSoundscape(ref, portrait, chapter) {
   const [state, setState] = useState('muted');
   const engineRef = useRef(null), intent = useRef(false);
   const enabled = state === 'enabled';
@@ -123,13 +124,17 @@ export function useHomeSoundscape(ref, portrait) {
     intent.current = true;
     try {
       engineRef.current ??= createHomeAudioMix(Context, import.meta.env.BASE_URL);
-      engineRef.current.enable().then(open => {
+      engineRef.current.enable(chapter).then(open => {
         if (open && intent.current) setState('enabled');
         else if (open) engineRef.current?.disable();
         else { intent.current = false; setState('unavailable'); }
       }).catch(() => { intent.current = false; setState('unavailable'); });
     } catch { intent.current = false; setState('unavailable'); }
-  }, []);
+  }, [chapter]);
+
+  useEffect(() => {
+    if (enabled && chapter) engineRef.current.chapter(chapter);
+  }, [enabled, chapter]);
 
   const playRipple = useCallback(point => {
     if (intent.current) engineRef.current?.ripple(Math.max(-.6, Math.min(.6, (point.x - .5) * 1.4)));
@@ -214,8 +219,26 @@ export function useHomeSoundscape(ref, portrait) {
       if (document.hidden) { cancelAnimationFrame(frame); frame = 0; quiet(); engine.seal(null); }
       else wake();
     };
+    // The rail is shared by every chapter. Pointer traversal and keyboard
+    // focus both contribute to the score, without changing tab selection.
+    const tabs = [...root.querySelectorAll('.chapter-rail [role="tab"]')];
+    const enterTab = event => {
+      if (event.pointerType === 'touch' || getThemeContourTransition().active) return;
+      const tab = event.currentTarget;
+      if (event.type === 'focus' && !tab.matches(':focus-visible')) return;
+      const rect = tab.getBoundingClientRect();
+      engine.rail(tab.getAttribute('aria-label'), (rect.left + rect.width / 2) / innerWidth - .5);
+    };
+    const leaveTab = () => engine.rail(null);
+    const tabEvents = { pointerenter: enterTab, pointerleave: leaveTab, focus: enterTab, blur: leaveTab };
+    for (const tab of tabs) {
+      for (const [type, fn] of Object.entries(tabEvents)) tab.addEventListener(type, fn);
+    }
     const unsubMotion = subscribeSpatialMotion(wake);
-    const unsubTheme = subscribeThemeContourTransition(wake);
+    const unsubTheme = subscribeThemeContourTransition(transition => {
+      if (transition.active && !transition.linearProgress) leaveTab();
+      wake();
+    });
     const unsubSeal = subscribeGateSealTurn(wake);
     root.addEventListener('pointermove', move, { passive: true });
     root.addEventListener('pointerdown', down, { passive: true });
@@ -228,6 +251,10 @@ export function useHomeSoundscape(ref, portrait) {
     visibility();
     return () => {
       unsubMotion(); unsubTheme(); unsubSeal();
+      for (const tab of tabs) {
+        for (const [type, fn] of Object.entries(tabEvents)) tab.removeEventListener(type, fn);
+      }
+      leaveTab();
       cancelAnimationFrame(frame); quiet(); engine.seal(null);
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerdown', down);

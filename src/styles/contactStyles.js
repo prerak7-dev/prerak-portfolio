@@ -1,4 +1,4 @@
-import shoreArt from '../assets/contact/shore.webp';
+import shoreArt from '../assets/contact/wayfarer.webp';
 import shoreGlow from '../assets/contact/light.webp';
 import { PORTRAIT_ARTWORK_QUERY } from '../data/cinematicViewport.js';
 
@@ -54,23 +54,31 @@ export const contactStyles = `
     width: clamp(44px, 6dvh, 82px); aspect-ratio: 1; transform: translate(-50%,-50%);
   }
   .shore-beacon .shore-light {
-    width: 104%; --heart: 39%; animation: beaconPulse 6.8s ease-in-out -2s infinite;
-    filter: saturate(1.65); transform-origin: center;
+    width: 110%; --heart: 43%; animation: beaconPulse 6.8s ease-in-out -2s infinite;
+    transform-origin: center;
+    background: radial-gradient(closest-side, #fff9dd 5%, #ffd79891 24%, transparent 78%);
+  }
+  .shore-beacon .shore-light::before {
+    box-shadow: 0 0 3px #fff4cb, 0 0 10px var(--traveler-aura);
+  }
+  .shore-star .contact-sun {
+    filter: saturate(.74) contrast(1.14) brightness(.91);
   }
   @keyframes beaconPulse {
     0%,100% { opacity: .76; transform: scale(.9); }
     50% { opacity: 1; transform: scale(1.08); }
   }
   .shore-reader {
-    --depth: 1.03; --step: clamp(70px, 15dvh, 192px); height: var(--step); aspect-ratio: 46 / 73;
+    --depth: 1.03; --step: clamp(70px, 12.5dvh, 166px); height: var(--step); aspect-ratio: 46 / 73;
     left: min(calc(100% - 21px),var(--reader-x)); top: min(98%,var(--reader-y)); transform: translate(-76%,-100%);
   }
   .shore-reader .artifact-body { inset: -50%; overflow: clip; pointer-events: none; }
   .shore-reader .shore-subject {
-    inset: 25%;
-    background: url("${shoreArt}") 2.6% 52% / 272.61% auto no-repeat;
+    inset: auto auto 21% 12%; width: 84%; aspect-ratio: 1;
+    transform-origin: 50% 94%; scale: 1 .8;
+    background: url("${shoreArt}") 50% 100% / 300% 200% no-repeat;
   }
-  .shore-reader .shore-light { top: 20%; left: 52%; width: 46%; opacity: .35; animation: none; }
+  .shore-reader .shore-light { top: 25%; left: 42%; width: 30%; opacity: .27; animation: none; }
   .shore-courier {
     --depth: .32; left: 41%; top: clamp(43%, var(--flight-height), 49%);
     width: clamp(96px, min(18dvh, 15vw), 202px); aspect-ratio: 2.35;
@@ -81,8 +89,23 @@ export const contactStyles = `
     transform-origin: 66% 50%;
   }
   .courier-glide {
-    position: absolute; width: 140%; height: auto; top: 50%; left: -20%;
+    position: absolute; width: 140%; height: auto; aspect-ratio: 7 / 8; top: 50%; left: -20%;
     translate: 0 -52%; pointer-events: none;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--traveler-aura) 55%, transparent));
+    transition: filter 1.2s ease;
+  }
+  .archive-viewport[class*="-light"] .courier-glide {
+    filter: contrast(1.18) saturate(1.18) brightness(.83) drop-shadow(0 2px 2px #30233730);
+  }
+  .courier-reflection {
+    position: absolute; left: -20%; top: 110%; width: 140%; height: 42%;
+    filter: blur(.6px) drop-shadow(0 1px 2px var(--traveler-aura));
+    opacity: .48; pointer-events: none;
+    transition: opacity .7s ease;
+  }
+  .archive-viewport[data-chapter-copy-phase="exiting"] .courier-reflection { opacity: 0; }
+  .archive-viewport[class*="-light"] .courier-reflection {
+    filter: blur(.6px) brightness(.7);
   }
   @media (prefers-reduced-motion: no-preference) {
     .archive-viewport[data-chapter-copy-phase="entering"]:not([data-chapter-copy-ready]) .courier-flight {
@@ -100,8 +123,8 @@ export const contactStyles = `
     color: var(--type-ink); white-space: nowrap;
     text-shadow: 0 1px 3px var(--type-halo), 0 0 7px var(--type-halo);
   }
-  .artifact-caption::before {
-    content: ''; position: absolute; inset: -15% -22%; z-index: -1;
+  .artifact-mist {
+    position: absolute; inset: -15% -22%; z-index: -1; pointer-events: none;
     background: var(--type-halo); mask-image: radial-gradient(ellipse, black 18%, transparent 70%);
   }
   .artifact-caption .artifact-title {

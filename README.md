@@ -4,6 +4,8 @@ Interactive single-page Vite/React portfolio for backend, full-stack, online-ser
 
 The chapters share original and openly licensed audio. See the [soundscape credits](public/audio/home-v1/CREDITS.md) for sources and licenses.
 
+After sound is enabled, each chapter loads its own movement from `public/audio/constellations`. The first six movements come from one original suite generated with Sound, with *Celestial Passage* as the Contact finale. Each MP3 packs eight equal, synchronized strips extracted from the stereo mix (not isolated studio tracks). Play them in parallel, never sequentially. The satellite assignments and mix are in [celestialScore.js](src/utils/celestialScore.js).
+
 ## Recommended environment
 
 Use Node.js 20 LTS.
@@ -43,7 +45,7 @@ Start in `src/data/`. These are the sources used by the current scenes:
 | Three suns and five secondary readings | [coreReadings.js](src/data/coreReadings.js) |
 | Education, professional and leadership cards | [chronicleRecords.js](src/data/chronicleRecords.js) |
 | Hobbies, captions and image descriptions | [hobbies.js](src/data/hobbies.js) |
-| Home regions, choir voices, landmark melodies | [homeSoundscape.js](src/data/homeSoundscape.js), [coreSoundscape.js](src/data/coreSoundscape.js), [chapterSoundscape.js](src/data/chapterSoundscape.js) |
+| Acoustic regions, landmark cues, orchestral mix | [homeSoundscape.js](src/data/homeSoundscape.js), [chapterSoundscape.js](src/data/chapterSoundscape.js), [celestialScore.js](src/utils/celestialScore.js) |
 
 Keep chapter IDs stable when renaming a label. Education and Experience intentionally share the same painting. Reordering chapters also requires checking the scene components in `SpatialExperience.jsx`. Keep each record's `harmony` with the record when moving it.
 

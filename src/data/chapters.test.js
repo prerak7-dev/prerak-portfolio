@@ -18,17 +18,17 @@ test('chapter order and labels resolve to the same paintings, with a shared chro
   assert.ok(Object.isFrozen(spatialChapters));
 });
 
-test('each record and landmark has a playable voice and bounded pan', () => {
+test('each record and landmark controls the shared score', () => {
   for (const record of [...careerRecords, ...leadershipRecords, degreeRecord]) {
-    assert.ok(CORE_VOICE_IDS.includes(chapterCue(record.harmony).kind));
+    assert.equal(chapterCue(record.harmony).strength, 1);
   }
-  for (const key of [...hobbies.map(h => h.harmony), 'star', 'beacon', 'courier', 'reader']) {
+  for (const key of [...CORE_VOICE_IDS, ...hobbies.map(h => h.harmony), 'star', 'beacon', 'courier', 'reader']) {
     const cue = chapterCue(key, 1);
-    assert.ok(CORE_VOICE_IDS.includes(cue.kind));
-    assert.ok(cue.notes.length >= 2 && cue.notes.every(hz => hz > 0));
-    assert.ok(cue.step > 0 && cue.pan <= .45);
+    assert.equal(cue.id, key);
+    assert.ok(cue.strength > 0 && cue.strength <= 1);
+    assert.ok(cue.balance <= .45 && !('notes' in cue));
   }
-  assert.equal(chapterCue('ridge').kind, 'mountain');
+  assert.ok(chapterCue('ridge').strength < chapterCue('star').strength);
   assert.equal(chapterCue('unknown'), null);
 });
 

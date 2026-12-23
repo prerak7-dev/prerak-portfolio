@@ -1,27 +1,26 @@
-import { coreHarmonyCue } from './coreSoundscape.js';
+import { CORE_VOICE_IDS } from './coreSoundscape.js';
 import { getCelestialTracerFocus } from './celestialTracerFocus.js';
 import { getPaintedSubjects } from './paintedSubjects.js';
 
-// A single D pentatonic palette. The two shores answer each other, while
-// the four print collections vary the rhythm and direction of the phrase.
-const phrases = {
-  sports:    { choir: 'courage', notes: [220, 293.66, 440], step: .135 },
-  art:       { choir: 'wonder', notes: [587.33, 493.88, 329.63], step: .29 },
-  music:     { choir: 'love', notes: [293.66, 440, 659.26, 880], step: .21 },
-  literature: { choir: 'knowledge', notes: [329.63, 493.88, 440], step: .34 },
-  star:      { choir: 'wonder', notes: [587.33, 880, 1174.66], step: .19 },
-  beacon:    { choir: 'hope', notes: [220, 440], step: .43 },
-  courier:   { choir: 'kindness', notes: [493.88, 659.26, 493.88], step: .16 },
-  reader:    { choir: 'belief', notes: [440, 293.66], step: .38 },
+// Balance and color the same recording; never replay a motif per target.
+const colors = {
+  vault: 1,
+  belief: 2, courage: 3, wonder: -1, gratitude: .5, knowledge: 1, kindness: -.5, hope: -1, love: 2,
+  sports: 2, art: -.5, music: 1, literature: .5, star: -1, beacon: 1, courier: 0, reader: 2, ridge: 1,
 };
 
 export function chapterCue(name, pan = 0) {
-  const stereo = Math.min(.45, Math.max(-.45, pan));
-  if (name === 'ridge') return { kind: 'mountain', level: .21, cutoff: 2950, rate: .94, pan: stereo };
-  if (!Object.hasOwn(phrases, name)) return coreHarmonyCue(name, stereo);
-  const { choir, notes, step } = phrases[name];
-  const voice = coreHarmonyCue(choir, stereo);
-  return { ...voice, level: voice.level * .74, notes, step };
+  if (!Object.hasOwn(colors, name)) return null;
+  const celestial = CORE_VOICE_IDS.includes(name) || name === 'star' || name === 'vault';
+  const strength = celestial ? 1 : name === 'ridge' ? .18 : .5;
+  return { id: name, strength, balance: Math.min(.45, Math.max(-.45, pan)), warmth: colors[name] };
+}
+
+export function atmosphereCue({ kind, level, pan = 0 }) {
+  const eclipse = kind === 'celestial';
+  const close = Math.min(1, level / .52);
+  const strength = eclipse ? .64 + .36 * close : kind === 'gate' ? .38 + .19 * close : .06 + .15 * close;
+  return { id: kind, strength, balance: pan, warmth: kind === 'gate' ? 3 : 1 };
 }
 
 // Use the same native painting coordinates as the tracer and motion layers.

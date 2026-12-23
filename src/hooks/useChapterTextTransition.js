@@ -33,6 +33,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
   const heldChapterMasks = useRef(null);
   const typing = useRef([]);
   const interruptedHome = useRef(null);
+  const figureAmount = useRef(1);
   const readingAmount = useRef(1);
   const passageFlightMs = useRef(CHAPTER_RAIL_FLIGHT_MS);
   const tracerOwner = useRef(Symbol('chapter-tracers'));
@@ -58,6 +59,9 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
     let startedAt;
     let departureAt;
     const exiting = copy.phase === 'exiting';
+    const figure = !copy.crossing && root.querySelector('.journey-dissolve');
+    const figureStart = exiting ? figureAmount.current : 0;
+    if (!figure) figureAmount.current = 1;
     const lead = exiting ? 0 : CHAPTER_LEAD_MS;
     const clearTyping = () => {
       typing.current.forEach(animation => animation.cancel());
@@ -138,6 +142,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         delete root.dataset.chapterCopyReady;
         setCopy({ index: latest.current.activeIndex, phase: 'entering', initial: false, crossing: copy.crossing });
       } else {
+        figureAmount.current = 1;
         courier?.style.removeProperty('transform');
         resetSatellites();
         revealStagedNodes();
@@ -159,6 +164,16 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         fly(t);
       }
       renderer.draw(progress);
+      if (figure) {
+        // Direct jumps can outlast the copy handoff by several seconds.
+        // Let the new footing emerge with the destination landscape.
+        const passage = getThemeContourTransition();
+        const landing = passage.active && passage.kind === 'chapter'
+          && passage.targetSceneIndex === SCENE_INDICES[copy.index]
+          ? shapePassageProgress((passage.progress - .28) / .58) : 1;
+        figureAmount.current = exiting ? figureStart * (1 - progress) : Math.min(progress, landing);
+        renderer.draw(figureAmount.current, 'journey');
+      }
       if (!exiting) renderer.draw(Math.min(1, (elapsed + lead) / 520), 'guide');
       if (homeDeparture) {
         for (const channel of ['role', 'motto']) renderer.draw(homeDeparture[channel] * (1 - progress), `${channel}-departure`);
@@ -236,9 +251,9 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
       const targets = findTextTargets(root).filter(node => !identity?.contains(node));
       // These figures change with the journey, not the palette. Never
       // snapshot the wings in mid-stroke for a season or appearance swap.
-      if (!copy.crossing) targets.push(...root.querySelectorAll('.journey-dissolve'));
+      if (figure) targets.push(figure);
       // Theme changes already mask the two live solar surfaces separately.
-      if (copy.index === 6) targets.push(...root.querySelectorAll('.contact-outpost [data-live-contour-art]'));
+      if (copy.index === 6) targets.push(...root.querySelectorAll('.contact-outpost :is([data-live-contour-art], [data-chapter-art])'));
       targets.push(...root.querySelectorAll(':is(.contour-cores, .chronicle-chapter, .case-engraving, .hobbies-chapter, .contact-outpost, .spatial-lore-guide:not(.is-collapsed)) [data-contour-visual]'));
       if (exiting) targets.push(...root.querySelectorAll('.archive-scene.active .archive-chapter-title:not(.ecliptic-title)'));
       if (role) targets.push(role);
@@ -263,11 +278,11 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
         // Mask each face on the same clock. Masking their common ancestor
         // would isolate backdrop-filter from the scenery until the last frame.
         const stagedReading = reading?.contains(node) && (!exiting || readingDeparture !== null);
-        const channel = !exiting && node.closest('.spatial-lore-guide') ? 'guide'
+        const channel = node === figure ? 'journey' : !exiting && node.closest('.spatial-lore-guide') ? 'guide'
           : stagedReading ? 'chronicle-reading' : node === identity ? 'identity' : retreating ? `${homeFace}-departure` : homeFace;
         // Home anchors translate with the painting. Move the baked contour
         // with the text instead of chasing its fractional screen position.
-        const mask = renderer.mask(rect, exiting && !retreating && !stagedReading ? 'outgoing' : 'incoming', sx, sy, channel, false,
+        const mask = renderer.mask(rect, exiting && node !== figure && !retreating && !stagedReading ? 'outgoing' : 'incoming', sx, sy, channel, false,
           Math.max(4, contourOverhang(node)));
         saved.set(node, mask);
         claimTextMask(node, maskOwner, mask);
@@ -355,7 +370,8 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           root.dataset.chapterCopyProgress = progress.toFixed(3);
           const running = exiting && flights.length ? departureAt === undefined || now - departureAt < flightMs : elapsed < duration;
           const writing = !exiting && elapsed + lead < LORE_DURATION_MS && typing.current.length > 1;
-          if (running || writing || (reading && !exiting && readingAmount.current < 1)) frame = requestAnimationFrame(tick);
+          const landing = figure && !exiting && figureAmount.current < 1;
+          if (running || writing || landing || (reading && !exiting && readingAmount.current < 1)) frame = requestAnimationFrame(tick);
           else finish();
         };
         frame = requestAnimationFrame(tick);
@@ -380,7 +396,7 @@ export function useChapterTextTransition(ref, activeIndex, enabled, theme) {
           satellites[index].style.setProperty('--satellite-flight-y', `${y}px`);
         });
         const held = homeEntry ? [...saved].filter(([node]) => homeChannel(node) !== 'default')
-          : [...saved].filter(([node]) => captions.includes(node) || reading?.contains(node));
+          : [...saved].filter(([node]) => node === figure || captions.includes(node) || reading?.contains(node));
         if (homeEntry && held.length) interruptedHome.current = homeTextChoreography(elapsed, copy.initial);
         held.forEach(([node]) => saved.delete(node));
         if (held.length) heldChapterMasks.current = nextMasks => {

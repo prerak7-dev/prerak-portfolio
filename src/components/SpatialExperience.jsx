@@ -1294,12 +1294,13 @@ function ContactChapter({ profile, theme }) {
         {landmarks.map(({ name, title, detail, Icon, href, props }) => (
           <a key={name} className={`artifact-link shore-${name}`} data-artifact={title} data-harmony={name}
             href={href} {...props} aria-label={`${title}: ${detail}`}>
-            <span className="artifact-body" aria-hidden="true" data-contour-visual={name === 'beacon' || name === 'reader' ? '' : undefined} data-contour-overhang="48">
-              {name === 'courier' ? <SkyCourier /> : name === 'star'
+            <span className="artifact-body" aria-hidden="true" data-chapter-art={name === 'beacon' || name === 'reader' ? '' : undefined} data-contour-overhang="48">
+              {name === 'courier' ? <SkyCourier theme={theme} /> : name === 'star'
                 ? <SatelliteGlobe className="contact-sun" group="github" index={0} appearance={theme} active />
                 : <span className="shore-subject"><span className="shore-light" /></span>}
             </span>
-            <span className="artifact-caption" data-contour-visual data-contour-overhang="32">
+            <span className="artifact-caption" data-contour-visual data-contour-follow data-contour-overhang="64">
+              <span className="artifact-mist" aria-hidden="true" />
               <span className="artifact-title">{name === 'courier' ? profile.email : title}<Icon aria-hidden="true" /></span>
             </span>
           </a>
@@ -1355,7 +1356,7 @@ export function SpatialExperience({
   }));
   const sceneRefs = useRef([]);
   const viewportRef = useRef(null);
-  const sound = useHomeSoundscape(viewportRef, portrait);
+  const sound = useHomeSoundscape(viewportRef, portrait, spatialChapters[activeIndex]?.id);
   const handleRipple = sound.playRipple;
   useTextMaterials(viewportRef);
   useTextBrushHover(viewportRef);
@@ -1364,7 +1365,8 @@ export function SpatialExperience({
   const chapterCopy = useChapterTextTransition(viewportRef, activeIndex, experienceVisible, theme);
   const displayedContentIndex = chapterCopy.index;
   const onShore = displayedContentIndex === 3 || displayedContentIndex === 4;
-  const stop = chapterCopy.crossing ? activeIndex : displayedContentIndex;
+  const walking = onShore && chapterCopy.crossing && (activeIndex === 3 || activeIndex === 4);
+  const stop = walking ? activeIndex : displayedContentIndex;
   const chapterIsSettled = experienceVisible && cinematicReadiness.settled && !chapterNavigationActive;
   const contentIsVisible = experienceVisible;
   const projectsActive = contentIsVisible && displayedContentIndex === 2;
@@ -1438,8 +1440,8 @@ export function SpatialExperience({
       />
       <main className="archive-scene-stack" aria-live="polite">
         {displayedContentIndex > 0 && displayedContentIndex < 6 && (
-          <div key={onShore ? 'shore' : displayedContentIndex} className="journey-plane" aria-hidden="true"
-            data-stop={spatialChapters[stop].id} data-crossing={chapterCopy.crossing || undefined}>
+          <div className="journey-plane" aria-hidden="true"
+            data-stop={spatialChapters[stop].id} data-crossing={walking || undefined}>
             <span className="journey-traveler">
               <span className="journey-dissolve">
                 <span className="journey-figure">

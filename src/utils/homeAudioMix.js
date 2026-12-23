@@ -1,43 +1,11 @@
 import { HOME_SOUND_ROOT, RIPPLE_TAKES, RIPPLE_TAKE_SECONDS } from '../data/homeSoundscape.js';
-import { CORE_SOUND_ROOT, coreHarmonyCue } from '../data/coreSoundscape.js';
-import { chapterCue } from '../data/chapterSoundscape.js';
+import { createCelestialScore } from './celestialScore.js';
+import { chapterCue, atmosphereCue } from '../data/chapterSoundscape.js';
 
 const busFade = .084;
 const acousticFade = .24;
 const quiet = .002;
-const revisions = { ripple: 3, celestial: 3, waterfall: 4, mountain: 4, thunder: 4, stone: 4 };
-
-// Keep the fundamental centered. A slightly detuned companion and a wide
-// pair of third harmonics swell slowly without restarting a sample loop.
-function orbitalBass(context, bus, hz) {
-  const envelope = context.createGain();
-  envelope.gain.value = 0;
-  envelope.connect(bus);
-  const partials = [
-    [hz, .15, 0], [hz + .17, .047, 0], [hz * 2, .064, 0],
-    [hz * 3 - .13, .036, -.64], [hz * 3 + .13, .036, .64],
-  ].map(([frequency, level, pan]) => {
-    const source = context.createOscillator();
-    const gain = context.createGain();
-    const panner = pan && context.createStereoPanner?.();
-    source.frequency.value = frequency;
-    gain.gain.value = level;
-    source.connect(gain);
-    if (panner) {
-      panner.pan.value = pan;
-      gain.connect(panner).connect(envelope);
-    } else gain.connect(envelope);
-    source.start();
-    return source;
-  });
-  return {
-    gain: envelope.gain,
-    stop() {
-      partials.forEach(source => source.stop());
-      envelope.disconnect();
-    },
-  };
-}
+const revisions = { ripple: 3, waterfall: 4, mountain: 4, thunder: 4, stone: 4 };
 
 export function createHomeAudioMix(Context, base) {
   const context = new Context();
@@ -55,25 +23,44 @@ export function createHomeAudioMix(Context, base) {
   limiter.release.value = .25;
   bus.connect(tone).connect(limiter).connect(context.destination);
   const assets = new Map(), tracks = new Map(), transients = new Set();
-  let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0, activeRipples = 0, sealLevel = 0;
-  let coreIntent = null, coreFocus = null, coreRelease;
+  let focus = null, enabled = false, visible = true, disposed = false, rippleTake = 0, activeRipples = 0;
+  let landmark = null, atmosphere = null, rail = null;
 
   const update = (param, target, timeConstant) => {
     param.cancelScheduledValues(context.currentTime);
     param.setTargetAtTime(target, context.currentTime, timeConstant);
   };
-  const load = kind => {
+  const load = (kind, signal) => {
     if (assets.has(kind)) return assets.get(kind);
-    const file = coreHarmonyCue(kind) ? `${CORE_SOUND_ROOT}${kind}.wav` : `${HOME_SOUND_ROOT}${kind}.wav?v=${revisions[kind] ?? 2}`;
-    const pending = fetch(`${base}${file}`).then(response => {
+    const file = kind.endsWith('.mp3') ? kind : `${HOME_SOUND_ROOT}${kind}.wav?v=${revisions[kind] ?? 2}`;
+    const pending = fetch(`${base}${file}`, { signal }).then(response => {
       if (!response.ok) throw new Error(`Audio request failed: ${response.status}`);
       return response.arrayBuffer();
-    }).then(bytes => disposed ? null : context.decodeAudioData(bytes)).catch(() => {
-      assets.delete(kind);
+    }).then(bytes => disposed || signal?.aborted ? null : context.decodeAudioData(bytes)).catch(() => {
+      if (assets.get(kind) === pending) assets.delete(kind);
       return null;
     });
     assets.set(kind, pending);
     return pending;
+  };
+  let movement, controller, score;
+  const chapter = id => {
+    const file = `audio/constellations/${id}.mp3`;
+    if (file === movement) return;
+    score?.depart();
+    controller?.abort();
+    assets.delete(movement);
+    rail = landmark = atmosphere = null;
+    movement = file;
+    controller = new AbortController();
+    const { signal } = controller;
+    score = createCelestialScore(context, bus, () => load(file, signal));
+    if (enabled) load(file, signal);
+  };
+  const conduct = () => score.focus(rail ?? landmark ?? atmosphere);
+  const resetScore = () => {
+    rail = landmark = atmosphere = null;
+    score?.reset();
   };
   const isAudible = () => enabled && visible && !disposed && context.state === 'running';
   const mixBus = () => update(bus.gain, enabled && visible ? .38 : 0, busFade);
@@ -84,21 +71,18 @@ export function createHomeAudioMix(Context, base) {
     clearTimeout(track.retire);
     if (!track.source) return;
     track.source.stop();
-    track.bass?.stop();
-    track.bass = null;
     [track.source, track.gain, track.filter, track.panner].forEach(node => node?.disconnect());
     track.source = null;
   };
   const apply = track => {
     if (!track.source) return;
     const { pan = 0, cutoff = 5200, rate = 1 } = track.desired;
-    const level = track.desired.level * (track.kind === 'gate' ? 1 - .87 * Math.sqrt(sealLevel) : 1);
+    const level = track.desired.level;
     const stone = track.kind === 'stone';
     const time = stone ? .041 : acousticFade;
     const applied = track.applied;
     if (Math.abs(level - applied.level) > (stone ? .002 : .005)) {
       update(track.gain.gain, applied.level = level, time);
-      if (track.bass) update(track.bass.gain, level, .35);
     }
     if (Math.abs(pan - applied.pan) > .015) panTo(track.panner, applied.pan = pan);
     if (Math.abs(cutoff - applied.cutoff) > 24) update(track.filter.frequency, applied.cutoff = cutoff, stone ? .04 : .23);
@@ -114,7 +98,6 @@ export function createHomeAudioMix(Context, base) {
       track.desired = null;
       if (track.source && !track.retire) {
         update(track.gain.gain, 0, kind === 'stone' ? .086 : .31);
-        if (track.bass) update(track.bass.gain, 0, .33);
         track.applied.level = 0;
         track.retire = setTimeout(() => { track.retire = 0; stop(track); }, kind === 'stone' ? 730 : 2000);
       }
@@ -138,7 +121,6 @@ export function createHomeAudioMix(Context, base) {
       if (panner) { gain.connect(panner).connect(bus); panner.pan.value = track.desired.pan ?? 0; }
       else gain.connect(bus);
       source.connect(filter).connect(gain);
-      if (track.desired.bassHz) track.bass = orbitalBass(context, bus, track.desired.bassHz);
       Object.assign(track, { source, gain, filter, panner,
         applied: { level: 0, pan: track.desired.pan ?? 0, cutoff: track.desired.cutoff, rate: 1 } });
       apply(track);
@@ -146,70 +128,21 @@ export function createHomeAudioMix(Context, base) {
     });
   };
 
-  // A short, panned glass overtone answers the choir. Schedule against the
-  // audio clock so a busy animation frame cannot change the rhythm.
-  let phrase, lastPhrase = -Infinity;
-  const releasePhrase = () => {
-    if (!phrase) return;
-    update(phrase.gain, 0, .065);
-    phrase = null;
-  };
-  const playPhrase = ({ notes, step, pan }) => {
-    const now = context.currentTime;
-    if (now - lastPhrase < .2) return;
-    lastPhrase = now;
-    releasePhrase();
-    const envelope = context.createGain(), stereo = context.createStereoPanner?.();
-    phrase = envelope;
-    if (stereo) { stereo.pan.value = pan; envelope.connect(stereo).connect(bus); }
-    else envelope.connect(bus);
-    let remaining = notes.length;
-    notes.forEach((frequency, i) => {
-      const note = context.createOscillator(), gain = context.createGain();
-      const start = now + i * step;
-      note.frequency.value = frequency;
-      gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(.028 / (1 + .25 * i), start + .043);
-      gain.gain.exponentialRampToValueAtTime(.00001, start + 1.22);
-      note.connect(gain).connect(envelope);
-      transients.add(note);
-      note.onended = () => {
-        transients.delete(note);
-        note.disconnect(); gain.disconnect();
-        if (--remaining === 0) {
-          envelope.disconnect(); stereo?.disconnect();
-          if (phrase === envelope) phrase = null;
-        }
-      };
-      note.start(start); note.stop(start + 1.24);
-    });
-  };
-
-  const switchCore = cue => {
-    if (coreFocus && coreFocus !== cue?.kind) voice(coreFocus, null);
-    coreFocus = cue?.kind ?? null;
-    if (cue) voice(cue.kind, cue);
-  };
-  const clearCore = () => {
-    releasePhrase();
-    clearTimeout(coreRelease);
-    coreIntent = null;
-    switchCore(null);
-  };
-
   return {
-    async enable() {
+    chapter,
+    async enable(id = 'intro') {
       await context.resume();
       if (disposed || context.state !== 'running') return false;
       enabled = true;
       mixBus();
-      // These two cues can be requested on the very next gesture.
-      load('ripple'); load('stone');
+      // Warm the first interactions only after the visitor opts into sound.
+      chapter(id);
+      load('ripple'); load('stone'); load(movement, controller.signal);
       return true;
     },
     disable() {
       enabled = false;
-      clearCore();
+      resetScore();
       mixBus();
       tracks.forEach(track => voice(track.kind, null));
       focus = null;
@@ -219,40 +152,35 @@ export function createHomeAudioMix(Context, base) {
       visible = value;
       mixBus();
       if (!value) {
-        clearCore();
+        resetScore();
         tracks.forEach(track => voice(track.kind, null));
         focus = null;
       }
     },
     atmosphere(cue) {
       const kind = cue?.kind ?? null;
-      if (focus && focus !== kind) voice(focus, null);
-      focus = kind;
-      if (kind) voice(kind, cue);
+      const natural = kind === 'celestial' || kind === 'gate' ? null : kind;
+      if (focus && focus !== natural) voice(focus, null);
+      focus = natural;
+      if (natural) voice(natural, cue);
+      atmosphere = isAudible() && cue ? atmosphereCue(cue) : null;
+      conduct();
     },
-    core(name, pan, immediate = false) {
-      if (immediate || !isAudible()) { clearCore(); return; }
-      if (name === (coreIntent?.name ?? null)) return;
-      const intent = { name };
-      coreIntent = intent;
-      clearTimeout(coreRelease);
-      const cue = chapterCue(name, pan);
-      if (cue?.notes) playPhrase(cue);
-      else releasePhrase();
-      // Bridge short gaps between bodies and hold the previous voice while the next decodes.
-      coreRelease = setTimeout(() => switchCore(null), cue ? 850 : 105);
-      if (cue) load(cue.kind).then(buffer => {
-        if (!buffer || coreIntent !== intent || !isAudible()) return;
-        clearTimeout(coreRelease);
-        switchCore(cue);
-      });
+    core(name, pan) {
+      const next = isAudible() && name ? chapterCue(name, pan) : null;
+      if (landmark?.id === 'ridge' || next?.id === 'ridge') {
+        voice('mountain', next?.id === 'ridge'
+          ? { level: .21, cutoff: 2950, rate: .94, pan: next.balance } : null);
+      }
+      landmark = next;
+      conduct();
+    },
+    rail(id, pan) {
+      rail = isAudible() && id ? { id: 'rail:' + id, strength: .73, balance: pan, warmth: 1 } : null;
+      conduct();
     },
     seal(profile) {
-      sealLevel = profile?.level ?? 0;
       voice('stone', profile);
-      // Let the dry contact lead while the gate's sustained notes fall behind it.
-      const gate = tracks.get('gate');
-      if (gate?.desired) apply(gate);
     },
     ripple(pan) {
       if (!isAudible()) return;
@@ -275,7 +203,8 @@ export function createHomeAudioMix(Context, base) {
     },
     dispose() {
       disposed = true;
-      clearTimeout(coreRelease);
+      controller?.abort();
+      score?.dispose();
       tracks.forEach(stop);
       transients.forEach(source => source.stop());
       assets.clear(); tracks.clear();
